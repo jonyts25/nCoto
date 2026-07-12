@@ -68,3 +68,9 @@ export type Visit = {
   usageMode?: VisitUsageMode;
   presence?: VisitPresence | null;
 };
+
+/** Vista caseta: sin resident_id ni datos de perfil del titular. */
+export type GuardVisitView = Visit & {
+  houseNumber?: string | null;
+  isDelinquent?: boolean;
+};

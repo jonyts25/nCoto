@@ -10,10 +10,10 @@ import {
 } from "@/src/features/visits/repo";
 import { AppButton } from "@/src/components/AppButton";
 import { ScreenHeader } from "@/src/components/ScreenHeader";
-import type { PeekVisitAccessAction, Visit } from "@/src/features/visits/types";
+import type { GuardVisitView, PeekVisitAccessAction } from "@/src/features/visits/types";
 import { canValidateVisitNow, formatVisitTimeRange } from "@/src/features/visits/validation";
 
-function typeLabel(v: Visit): string {
+function typeLabel(v: GuardVisitView): string {
   switch (v.visitType ?? "eventual") {
     case "eventual":
       return "Eventual";
@@ -28,14 +28,14 @@ function typeLabel(v: Visit): string {
   }
 }
 
-function confirmButtonTitle(peek: PeekVisitAccessAction, visit: Visit): string {
+function confirmButtonTitle(peek: PeekVisitAccessAction, visit: GuardVisitView): string {
   if (peek.action === "exit") return "Registrar salida";
   if (peek.usageMode === "cycle") return "Registrar entrada";
   if ((visit.visitType ?? "eventual") === "paqueteria") return "Confirmar ingreso";
   return "Registrar ingreso";
 }
 
-function successMessage(action: "entry" | "exit", visit: Visit): string {
+function successMessage(action: "entry" | "exit", visit: GuardVisitView): string {
   if (action === "exit") return "Salida registrada.";
   if ((visit.visitType ?? "eventual") === "frecuente") {
     return "Entrada registrada. El pase frecuente sigue vigente según su horario.";
@@ -49,7 +49,7 @@ function successMessage(action: "entry" | "exit", visit: Visit): string {
 export default function SecurityVisitValidation() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [visit, setVisit] = useState<Visit | null>(null);
+  const [visit, setVisit] = useState<GuardVisitView | null>(null);
   const [accessPeek, setAccessPeek] = useState<PeekVisitAccessAction | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -315,6 +315,8 @@ export default function SecurityVisitValidation() {
         ) : null}
         <Text style={styles.label}>Tipo:</Text>
         <Text style={styles.value}>{typeLabel(visit)}</Text>
+        <Text style={styles.label}>Casa:</Text>
+        <Text style={styles.value}>{visit.houseNumber?.trim() || "—"}</Text>
         <Text style={styles.label}>Visitante:</Text>
         <Text style={styles.value}>{visit.guestName}</Text>
         {!!visit.validDay && (

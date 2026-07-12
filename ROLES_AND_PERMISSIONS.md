@@ -40,16 +40,34 @@ Enum actual definido en migraciones: `resident`, `guard`, `admin`; `coto_admin` 
 | **Rutas móvil** | `mobile/app/(security)/` — tabs visibles: `index`, `logs`; ocultos: `[id]`, `chat` | `_layout.tsx` exige `userRole === "guard"`. |
 | **Escanear / detalle** | `(security)/index.tsx`, `[id].tsx` | Flujo móvil de verificación (según implementación en esos archivos). |
 | **Bitácora** | `(security)/logs.tsx` | Listado / registro según app. |
-| **Proxy chat** | `(security)/chat.tsx` | Integración con bot HTTP (`guard-reply`); configuración de URL manual en código de ejemplo. |
-| **Web caseta** | `web/app/guardia/scan/page.tsx` → `GuardScanClient` | Lector HID, lista del día, `peek_visit_resident_is_delinquent`, confirmación ingreso. |
-| **RPC / DB** | `peek_visit_exists_for_security`, `peek_visit_resident_is_delinquent`, `mark_visit_used` (según `securityRepo`) | **Importante:** las funciones “peek” usan el **`coto_id` físico del perfil del guardia**, no `active_coto_id` (comentario explícito en migración). |
+| **Proxy chat** | `(security)/chat.tsx` | Fase 2 — tab oculta; bot no conectado. |
+| **Web caseta** | `web/app/guardia/scan/page.tsx` → `GuardScanClient` | HID, lista hoy (RPC), mora, emergencias Realtime, `register_visit_access`. |
+| **RPC / DB** | `list_guard_todays_visits`, `get_guard_visit_for_security`, `peek_visit_access_action`, `register_visit_access` | Usan `coto_id` **físico** del guardia. |
+
+#### Qué ve / no ve el guardia (MVP v1)
+
+Documento detallado: **`GUARD_DATA_EXPOSURE_AUDIT.md`**.
+
+| Dato | ¿Visible para guardia? |
+|------|------------------------|
+| Nombre del visitante (`guest_name`) | Sí |
+| Tipo de visita (eventual/frecuente/servicio/paquetería) | Sí |
+| Número de casa (`house_number` vía RPC) | Sí |
+| Ventana horaria / día del pase | Sí |
+| Mora de la unidad | Sí, solo **sí/no** (`is_delinquent`) |
+| Placas / nota operativa del pase | Sí (al validar ingreso) |
+| Teléfono del residente | **No** (RLS `profiles`) |
+| Nombre completo / email del residente | **No** |
+| `resident_id` (UUID titular) | **No** en RPCs guardia |
+| Monto o detalle de adeudo | **No** |
+| Alerta emergencia | Solo **casa** + hora (sin identidad residente) |
 
 ### 2.3 Super Admin (hoy: `admin`)
 
 | Área | Ubicación / función | Notas |
 |------|---------------------|--------|
-| **Rutas móvil** | `mobile/app/(admin)/` — tabs: `index`, `directory`, `users`, **`announcements`** | La pestaña **Avisos** está declarada en `_layout.tsx` pero **no existe** `announcements.tsx` en `(admin)/` (solo `index`, `directory`, `users`, `_layout`). Riesgo de ruta rota o pantalla vacía según versión de Expo Router. |
-| **Panel / directorio** | `(admin)/index.tsx`, `(admin)/directory.tsx` | Placeholders / pantalla casi vacía en directorio. |
+| **Rutas móvil** | `mobile/app/(admin)/` — tabs: `index`, `directory`, `users`; ocultas: `announcements`, `pending_payments` | `announcements.tsx` existe; fuera de demo MVP v1. |
+| **Panel / directorio** | `(admin)/index.tsx` morosidad; `(admin)/directory.tsx` aprobación vecinos | Operativos. |
 | **Usuarios** | `(admin)/users.tsx` → `UsersManagementScreen` | `SuperCotoSelector`, roles amplios (`admin`, `coto_admin`, …) solo superadmin. |
 | **Contexto multi-coto** | `CotoScopeContext.tsx`, `SuperCotoSelector.tsx` | Actualiza `profiles.active_coto_id`; `effectiveCotoId` alimenta `scopeVersion` y refetch en `useVisitRepo`. |
 | **RLS / SQL** | `current_user_coto_id()` = `COALESCE(active_coto_id, coto_id)` si `role = admin` | Superadmin “ve” datos del coto seleccionado en políticas que usan esta función. |

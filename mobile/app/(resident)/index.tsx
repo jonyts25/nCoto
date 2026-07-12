@@ -18,19 +18,17 @@ import type { Visit } from "@/src/features/visits/types";
 import { buildVisitQrPayload, encodeVisitQrPayload } from "@/src/features/visits/qr";
 import { formatVisitTimeRange, isVisitNotExpired } from "@/src/features/visits/validation";
 import { fetchCurrentUserPropertyIsDelinquent } from "@/src/features/delinquency/repo";
-import { fetchCurrentUserProperty } from "@/src/features/properties/repo";
 import { fetchCotoById } from "@/src/features/cotos/repo";
 import { useAuth } from "@/src/features/auth/useAuth";
 import { supabase } from "@/src/lib/supabase";
 import { colors } from "@/src/theme/colors";
 import { NcotoLogoMark } from "@/src/components/NcotoLogoMark";
 import { Button } from "@/src/components/Button";
+import { reportEmergency } from "@/src/features/emergency/repo";
 import { EmergencyConfirmControl } from "@/src/components/EmergencyConfirmControl";
 import { Ionicons } from "@expo/vector-icons";
 
-const ACTION_MIN_H = 132;
-/** MVP v1 pre-demo: emergencia sin backend — no mostrar en UI. */
-const SHOW_EMERGENCY_BUTTON = false;
+const ACTION_MIN_H = 56;
 
 function pickActiveVisit(visits: Visit[]): Visit | null {
   const now = new Date();
@@ -146,13 +144,11 @@ export default function ResidentIndex() {
       setLoading(true);
       (async () => {
         try {
-          const [visitList, delinquent, propertyRow] = await Promise.all([
+          const [visitList, delinquent] = await Promise.all([
             listVisits(),
             fetchCurrentUserPropertyIsDelinquent(),
-            fetchCurrentUserProperty(),
           ]);
           if (!alive) return;
-          console.log("[NCoto debug] Propiedad vinculada al usuario (properties row):", propertyRow);
           setVisits(visitList);
           setIsDelinquent(delinquent);
         } finally {
@@ -181,16 +177,31 @@ export default function ResidentIndex() {
   }, []);
 
   const onEmergencyConfirmed = useCallback(() => {
-    Alert.alert(
-      "Emergencia",
-      "Tu confirmación se registró en la app. Pronto conectaremos el aviso automático a caseta."
-    );
+    void (async () => {
+      const { alertId, error } = await reportEmergency();
+      if (error) {
+        Alert.alert("Emergencia", error);
+        return;
+      }
+      Alert.alert(
+        "Emergencia reportada",
+        "Caseta recibirá la alerta en pantalla. Si es urgente, también llama a seguridad."
+      );
+    })();
   }, []);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <View style={styles.topBar}>
-        <View style={styles.topBarSide} />
+        <Pressable
+          onPress={() => router.push("/(resident)/visits?history=1" as any)}
+          hitSlop={12}
+          accessibilityLabel="Historial de pases"
+          style={styles.topBarAction}
+        >
+          <Ionicons name="time-outline" size={28} color={colors.primary} />
+          <Text style={styles.accountHint}>Historial</Text>
+        </Pressable>
         <Pressable
           onPress={openAccountMenu}
           hitSlop={12}
@@ -221,26 +232,18 @@ export default function ResidentIndex() {
           <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
         ) : (
           <>
-            <View style={styles.actionsRow}>
-              <View
-                style={[styles.actionCell, { minHeight: ACTION_MIN_H }]}
-                pointerEvents={isDelinquent ? "none" : "auto"}
-              >
-                <View style={[styles.actionInner, isDelinquent && styles.actionDimmed]}>
-                  <Button
-                    title="Generar visita"
-                    variant="primary"
-                    minHeight={ACTION_MIN_H - 8}
-                    disabled={isDelinquent}
-                    onPress={() => router.push("/(resident)/visits" as any)}
-                  />
-                </View>
-              </View>
-              {SHOW_EMERGENCY_BUTTON ? (
-                <View style={[styles.actionCell, { minHeight: ACTION_MIN_H }]}>
-                  <EmergencyConfirmControl variant="compact" onConfirmed={onEmergencyConfirmed} />
-                </View>
-              ) : null}
+            <View style={styles.primaryActionWrap}>
+              <Button
+                title="Registrar visita"
+                variant="primary"
+                minHeight={ACTION_MIN_H}
+                disabled={isDelinquent}
+                onPress={() => router.push("/(resident)/visits" as any)}
+              />
+            </View>
+
+            <View style={styles.emergencyWrap}>
+              <EmergencyConfirmControl variant="compact" onConfirmed={onEmergencyConfirmed} />
             </View>
 
             {isDelinquent ? (
@@ -327,11 +330,11 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "space-between",
     paddingHorizontal: 12,
     paddingBottom: 4,
   },
-  topBarSide: { width: 8 },
+  topBarAction: { alignItems: "center", paddingVertical: 4, paddingHorizontal: 8 },
   accountBtn: { alignItems: "center", paddingVertical: 4, paddingHorizontal: 8 },
   accountHint: { fontSize: 12, fontWeight: "600", color: colors.textMuted, marginTop: 2 },
   scroll: {
@@ -361,10 +364,8 @@ const styles = StyleSheet.create({
   bannerPlaceholderTitle: { marginTop: 6, fontSize: 17, fontWeight: "800", color: colors.primary },
   bannerPlaceholderSub: { fontSize: 13, color: colors.textMuted, fontWeight: "600", marginTop: 2 },
   loader: { marginTop: 40 },
-  actionsRow: { flexDirection: "row", gap: 10, marginTop: 4 },
-  actionCell: { flex: 1, justifyContent: "center" },
-  actionInner: { flex: 1, justifyContent: "center" },
-  actionDimmed: { opacity: 0.5 },
+  primaryActionWrap: { marginTop: 8, opacity: 1 },
+  emergencyWrap: { marginTop: 16, alignItems: "center" },
   delinquentBanner: {
     marginTop: 4,
     backgroundColor: colors.danger,

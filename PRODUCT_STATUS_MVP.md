@@ -25,20 +25,19 @@ Auditoría **Lead PM + QA**: únicamente comportamiento y archivos **existentes*
 | Feature | Cómo funciona hoy (lógica) | Ruta del código (archivo) | Estado |
 |--------|----------------------------|---------------------------|--------|
 | Guardia mobile: escaneo | Cámara `CameraView`, al leer QR decodifica payload y navega a `/(security)/{visitId}`. | `mobile/app/(security)/index.tsx`, `mobile/src/features/visits/qr.ts` | 100% funcional |
-| Guardia mobile: carga pase | RPC `peek_visit_exists_for_security` + `select` visita; muestra tipo, visitante, día autorizado, estado; **antes de confirmar** aplica `canValidateVisitNow` (fecha/hora/día según tipo). | `mobile/src/features/visits/repo.ts` (`loadVisitForSecurityScreen`), `mobile/app/(security)/[id].tsx`, `mobile/src/features/visits/validation.ts` | 100% funcional |
-| Validación fecha/hora | **Eventual / servicio / paquetería:** `validDay` debe ser **hoy** (ISO local). **Frecuente:** debe ser día de semana correcto y hora dentro del slot. **Además:** `status === active` y `validUntil` no pasado. | `mobile/src/features/visits/validation.ts` (`canValidateVisitNow`); duplicado en `web/lib/visits/validation.ts` | 100% funcional |
-| Confirmar ingreso (mobile) | Si validación OK → RPC `mark_visit_used`. Mensajes distintos para frecuente / paquetería / resto. **No** se invoca `peek_visit_resident_is_delinquent` en esta pantalla. | `mobile/app/(security)/[id].tsx`, `mobile/src/features/visits/repo.ts` (`markVisitUsed`) | Buggy / riesgo |
-| Guardia web: escaneo | Buffer teclado HID + Enter; decodifica mismo formato QR; `loadVisitForSecurityScreen` → `canValidateVisitNow` → `peek_visit_resident_is_delinquent`; si moroso, modal bloqueante; si OK, edición placas/nota y `mark_visit_used`. | `web/components/guardia/GuardScanClient.tsx`, `web/lib/visits/securityRepo.ts`, `web/lib/visits/validation.ts` | 100% funcional (web) |
-| Morosidad en caseta mobile vs web | Web **bloquea** ingreso si RPC indica moroso. Mobile **no** comprueba morosidad del titular antes de `mark_visit_used` (divergencia de producto entre canales). | `web/components/guardia/GuardScanClient.tsx` vs `mobile/app/(security)/[id].tsx` | Buggy (inconsistencia entre canales) |
+| Guardia mobile: carga pase | RPC `get_guard_visit_for_security` (sin `resident_id`) + `peek_visit_access_action`; mora antes de confirmar; casa en UI. | `mobile/src/features/visits/repo.ts`, `mobile/app/(security)/[id].tsx` | 100% funcional |
+| Validación fecha/hora | **Eventual / servicio / paquetería:** `validDay` debe ser **hoy** (ISO local). **Frecuente:** día/horario en `schedule`. | `mobile/src/features/visits/validation.ts` | 100% funcional |
+| Confirmar ingreso (mobile) | `register_visit_access` vía `peek_visit_access_action`; bloqueo mora coherente con web. | `mobile/app/(security)/[id].tsx` | 100% funcional |
+| Guardia web: escaneo | HID + `peek_visit_access_action` + `register_visit_access`; mora; placas; alertas emergencia Realtime. | `web/components/guardia/GuardScanClient.tsx` | 100% funcional |
+| Morosidad en caseta mobile vs web | Paridad vía `peek_visit_access_action` (ambos canales). | `web/` + `mobile/(security)/` | 100% funcional |
 
 ### Lista “esperados hoy” / cotejo por casa / avisos a residentes
 
 | Feature | Cómo funciona hoy (lógica) | Ruta del código (archivo) | Estado |
 |--------|----------------------------|---------------------------|--------|
-| Lista del día (web caseta) | Sección **“Visitas previstas hoy”**: consulta visitas `active`, filtra con `isVisitListedForToday` (misma regla de día que calendario/horario frecuente), ordena por hora. Muestra nombre visitante (`guestName`), tipo, `validDay`, hora fin. Botón **“Simular escaneo”** reusa el flujo de escaneo con ese `visitId`. **No** muestra número de casa / `resident_id` / unidad en el listado UI. | `web/components/guardia/GuardScanClient.tsx`, `web/lib/visits/securityRepo.ts` (`listTodaysVisitsForGuard`), `web/lib/visits/validation.ts` (`isVisitListedForToday`) | 100% funcional (lista + simulación); limitado para “qué casa avisó” |
-| Marcar ingresado desde la lista | No hay acción directa “marcar ingresado” en la fila; el guardia usa **Simular escaneo** y luego el flujo de confirmación (o escanea el QR real). | `web/components/guardia/GuardScanClient.tsx` | 100% funcional vía flujo indirecto |
-| Notificación automática al residente al registrar ingreso | No hay push ni WhatsApp disparado desde `GuardScanClient` ni desde `markVisitUsed` en el código de app revisado. | — | No implementado |
-| Dashboard equivalente en app guardia | Tab **Bitácora** lista visitas `used` o `active` desde `useVisitRepo` (sin filtro “solo hoy” explícito como en web). No es el mismo UX que “previstas hoy” de la web. | `mobile/app/(security)/logs.tsx`, `mobile/src/features/visits/repo.ts` (`useVisitRepo`) | 100% funcional como bitácora; no es paridad con web “hoy” |
+| Lista del día (web caseta) | RPC `list_guard_todays_visits`: eventual, frecuente, servicio, paquetería; muestra casa y flag mora (sin datos de perfil residente). | `web/components/guardia/GuardScanClient.tsx`, `GUARD_DATA_EXPOSURE_AUDIT.md` | 100% funcional |
+| Lista del día (móvil guardia) | Misma RPC en `(security)/index.tsx` bajo el escáner. | `mobile/app/(security)/index.tsx` | 100% funcional |
+| Dashboard equivalente en app guardia | Bitácora vía `list_guard_visit_log` (campos mínimos). | `mobile/app/(security)/logs.tsx` | 100% funcional |
 
 ---
 
@@ -47,12 +46,12 @@ Auditoría **Lead PM + QA**: únicamente comportamiento y archivos **existentes*
 | Feature | Cómo funciona hoy (lógica) | Ruta del código (archivo) | Estado |
 |--------|----------------------------|---------------------------|--------|
 | Flag de morosidad | Persistencia en **`properties.is_delinquent`** (boolean). RPC `current_user_property_is_delinquent()` lee join perfil → propiedad. | `supabase/migrations/20260420120000_properties_backfill_and_delinquency_rls.sql` | 100% funcional (capa datos) |
-| Toggle / botón moroso en UI admin | **No** hay pantalla en la app mobile que actualice `is_delinquent` para la unidad. El residente solo **lee** estado en “Mi casa”. Los admin mobile vistos (`(admin)/index`, `directory`) son placeholder o vacíos; no hay formulario de morosidad. | `mobile/app/(resident)/profile.tsx`; ausencia en `mobile/app/(admin)/` | No implementado (solo vía DB/externo) |
+| Toggle / botón moroso en UI admin | Panel `(admin)/index` + web `/admin/dashboard` con toggle por casa y Realtime. | `mobile/app/(admin)/index.tsx`, `web/components/admin/CotoPropertiesDashboard.tsx` | 100% funcional |
 | Bloqueo crear visitas (residente) | RLS `INSERT` en `visits` exige `NOT current_user_property_is_delinquent()`. | `supabase/migrations/20260420120000_properties_backfill_and_delinquency_rls.sql` | 100% funcional |
 | UI residente: restricción | Home: botón Generar visita deshabilitado + banner; pestaña Visitas redirige a home si moroso; formulario visitas con banner y campos deshabilitados. | `mobile/app/(resident)/index.tsx`, `mobile/app/(resident)/visits.tsx` | 100% funcional |
 | Actualización en vivo | Suscripción Realtime a `UPDATE` de `properties` filtrado por `id` de la propiedad del usuario. | `mobile/app/(resident)/index.tsx` | 100% funcional (si Realtime está publicado en el proyecto) |
 | Caseta web: bloqueo moroso | RPC `peek_visit_resident_is_delinquent` antes de permitir confirmar ingreso. | `web/components/guardia/GuardScanClient.tsx`, `web/lib/visits/securityRepo.ts` | 100% funcional |
-| “Funciones desactivadas” con moroso | En código: **crear nuevas visitas** (RLS + UI); **interacción** con botón Generar visita y formulario; **Mi casa** muestra “Adeudo / restricción”. **Emergencia** en home **no** está anclada a `isDelinquent` (sigue operativa). **Caseta mobile** no aplica chequeo de morosidad al confirmar (ver Módulo 1). | Archivos citados arriba + `mobile/app/(resident)/index.tsx` (`EmergencyConfirmControl`) | Mixto (ver tabla mora mobile) |
+| Emergencia residente | Long-press SOS → RPC `report_emergency()` → caseta web ve alerta Realtime (casa, sin teléfono). | `mobile/app/(resident)/index.tsx`, `emergency_alerts`, `GuardScanClient` | 100% funcional MVP |
 
 ---
 
@@ -76,17 +75,16 @@ Auditoría **Lead PM + QA**: únicamente comportamiento y archivos **existentes*
 | Tenant efectivo en BD | `current_user_coto_id()` devuelve `COALESCE(active_coto_id, coto_id)` solo si `role = admin`; en caso contrario usa `coto_id` fijo. Las políticas RLS que usan esta función **cambian de alcance** al cambiar `active_coto_id`; no “mezclan” filas de dos cotos en una misma query: el contexto de lectura/escritura es el **coto efectivo actual**. | `supabase/migrations/20260419120000_superadmin_coto_scope_and_coto_admin.sql` | 100% funcional |
 | Guardia y `active_coto_id` | RPC `peek_visit_exists_for_security` / mora caseta usan **`coto_id` físico** del perfil del guardia, no el coto activo del superadmin (comportamiento intencional en migración). | `supabase/migrations/20260419120000_superadmin_coto_scope_and_coto_admin.sql` | 100% funcional |
 | “Partner Admin” / admin de admins | **No existe** el rol ni tablas de socio multi-coto en el enum `user_role` ni en pantallas. Solo `admin` y `coto_admin` además de `resident` y `guard`. | `mobile/src/features/visits/types.ts`, migraciones `user_role` | No implementado |
-| Pestaña Avisos (admin) | `_layout` de tabs declara pantalla `announcements`, pero **no hay** archivo `announcements.tsx` en `mobile/app/(admin)/`. | `mobile/app/(admin)/_layout.tsx` | Buggy / incompleto (ruta declarada sin pantalla) |
-| Panel / directorio admin | Placeholders o vistas mínimas. | `mobile/app/(admin)/index.tsx`, `mobile/app/(admin)/directory.tsx` | Solo UI / vacío |
+| Pestaña Avisos (admin) | `announcements.tsx` existe; tab oculta (`href: null`) — Fase 2 comercial. | `mobile/app/(admin)/announcements.tsx` | Implementado, fuera demo v1 |
+| Panel / directorio admin | Morosidad + directorio aprobación operativos. | `mobile/app/(admin)/index.tsx`, `directory.tsx` | 100% funcional |
 
 ---
 
 ## Resumen QA rápido
 
-- **Paridad caseta:** la web (`GuardScanClient`) es el flujo más completo (lista hoy + morosidad + placas). La app guardia valida ventana de tiempo pero **no** aplica el mismo bloqueo de morosidad que la web antes de `mark_visit_used`.
-- **Proveedores:** selección fija + “Otro” con texto libre; sin catálogo administrable ni alertas por repetición.
-- **Finanzas / comprobantes / reconciliación:** sin implementación en el código del monorepo auditado.
-- **Superadmin:** cambio de coto vía `active_coto_id` es real y basado en RLS; no hay “Partner Admin” en código.
+- **Paridad caseta:** web y móvil usan `peek_visit_access_action` + RPCs guardia con datos mínimos (`GUARD_DATA_EXPOSURE_AUDIT.md`).
+- **Registro:** código de coto obligatorio (`registration_code`), no UUID fijo.
+- **Finanzas:** módulos en código; congelados comercialmente (Fase 3).
 
 ---
 
