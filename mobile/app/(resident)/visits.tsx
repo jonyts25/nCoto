@@ -88,7 +88,10 @@ export default function CreateVisitScreen() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [isDelinquent, setIsDelinquent] = useState(false);
   const router = useRouter();
-  const { editId: editIdParam } = useLocalSearchParams<{ editId?: string }>();
+  const { editId: editIdParam, history: historyParam } = useLocalSearchParams<{
+    editId?: string;
+    history?: string;
+  }>();
 
   useFocusEffect(
     useCallback(() => {
@@ -116,6 +119,14 @@ export default function CreateVisitScreen() {
       setHistoryLoading(false);
     }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (historyParam === "1") {
+        void openHistory();
+      }
+    }, [historyParam, openHistory])
+  );
 
   const filteredHistory = useMemo(() => {
     if (historyTab === "frecuente") return history.filter((v) => v.visitType === "frecuente");
@@ -314,7 +325,7 @@ export default function CreateVisitScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <ScreenHeader
-        title={editId ? "Editar pase" : "Nueva visita"}
+        title={editId ? "Editar pase" : "Registrar visita"}
         right={
           <Pressable
             accessibilityLabel="Historial de pases"

@@ -41,7 +41,7 @@ export type WeeklySlot = {
 
 export type Visit = {
   id: string;
-  residentId: string;
+  residentId?: string;
   guestName: string;
   plates?: string;
   note?: string;
@@ -57,4 +57,10 @@ export type Visit = {
   lastAccessAt?: string;
   usageMode?: VisitUsageMode;
   presence?: VisitPresence | null;
+};
+
+/** Vista caseta: sin resident_id ni datos de perfil del titular. */
+export type GuardVisitView = Visit & {
+  houseNumber?: string | null;
+  isDelinquent?: boolean;
 };

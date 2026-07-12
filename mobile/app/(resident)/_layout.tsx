@@ -41,7 +41,8 @@ export default function ResidentLayout() {
       <Tabs.Screen
         name="visits"
         options={{
-          title: "Visitas",
+          href: null,
+          title: "Registrar visita",
           tabBarIcon: ({ color }) => <Ionicons name="person-add" size={24} color={color} />,
         }}
       />

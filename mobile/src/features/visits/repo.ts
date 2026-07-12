@@ -3,6 +3,7 @@ import type {
   PeekVisitAccessAction,
   RegisterVisitAccessResult,
   Visit,
+  GuardVisitView,
   VisitAccessAction,
   VisitKind,
   VisitPresence,
@@ -308,18 +309,73 @@ export async function getVisitById(id: string): Promise<Visit | null> {
   return mapVisitFromDB(data as Record<string, unknown>);
 }
 
+function mapGuardVisitFromRpc(data: unknown): GuardVisitView | null {
+  if (!data || typeof data !== "object") return null;
+  const o = data as Record<string, unknown>;
+  const rawSchedule = o.schedule;
+  let schedule: WeeklySlot[] | undefined;
+  if (rawSchedule) {
+    const parsed = parseWeeklySchedule(rawSchedule);
+    schedule = parsed ?? undefined;
+  }
+  return {
+    id: String(o.id ?? ""),
+    guestName: String(o.guest_name ?? ""),
+    plates: o.plates != null ? String(o.plates) : undefined,
+    note: o.note != null ? String(o.note) : undefined,
+    createdAt: String(o.created_at ?? ""),
+    validUntil: String(o.valid_until ?? ""),
+    status: (o.status as Visit["status"]) ?? "active",
+    visitType: (o.visit_type as VisitKind) ?? "eventual",
+    schedule,
+    validDay: normalizeValidDayString(o.valid_day),
+    startTime: normalizeTimeHm(o.start_time),
+    endTime: normalizeTimeHm(o.end_time),
+    usageMode: o.usage_mode != null ? (String(o.usage_mode) as VisitUsageMode) : undefined,
+    presence:
+      o.presence === "outside" || o.presence === "inside"
+        ? (o.presence as VisitPresence)
+        : o.presence == null
+          ? null
+          : undefined,
+    houseNumber: o.house_number != null ? String(o.house_number) : null,
+    isDelinquent: Boolean(o.is_delinquent),
+  };
+}
+
 export type SecurityVisitLoadResult =
-  | { kind: "ok"; visit: Visit }
+  | { kind: "ok"; visit: GuardVisitView }
   | { kind: "not_found" }
   | { kind: "rls_denied" }
   | { kind: "rpc_unavailable" }
   | { kind: "error"; message: string };
 
 /**
- * Carga una visita en caseta: compara SELECT (sujeto a RLS) con existencia real vía RPC SECURITY DEFINER.
- * Requiere la migración `peek_visit_exists_for_security` en Supabase.
+ * Carga pase en caseta vía RPC con datos mínimos (sin resident_id).
  */
 export async function loadVisitForSecurityScreen(id: string): Promise<SecurityVisitLoadResult> {
+  const { data: guardRow, error: guardError } = await supabase.rpc("get_guard_visit_for_security", {
+    p_visit_id: id,
+  });
+
+  if (!guardError && guardRow) {
+    const visit = mapGuardVisitFromRpc(guardRow);
+    if (visit) return { kind: "ok", visit };
+  }
+
+  if (guardError) {
+    const msg = guardError.message ?? "";
+    const code = (guardError as { code?: string }).code;
+    if (
+      code === "42883" ||
+      code === "PGRST202" ||
+      /function.*does not exist/i.test(msg) ||
+      /schema cache/i.test(msg)
+    ) {
+      return { kind: "rpc_unavailable" };
+    }
+  }
+
   const { data: existsRaw, error: peekError } = await supabase.rpc("peek_visit_exists_for_security", {
     p_visit_id: id,
   });
@@ -329,34 +385,79 @@ export async function loadVisitForSecurityScreen(id: string): Promise<SecurityVi
     const code = (peekError as { code?: string }).code;
     if (
       code === "42883" ||
-      code === "P0001" ||
       code === "PGRST202" ||
       /function.*does not exist/i.test(msg) ||
       /schema cache/i.test(msg)
     ) {
       return { kind: "rpc_unavailable" };
     }
-    if (code === "42501" || /42501|permission|not authorized|autorizado/i.test(msg)) {
-      return { kind: "error", message: msg };
-    }
     return { kind: "error", message: msg || "No se pudo verificar el pase." };
   }
 
   const existsInDb = Boolean(existsRaw);
-  const { data: row, error: selectError } = await supabase.from("visits").select("*").eq("id", id).maybeSingle();
+  if (!existsInDb) return { kind: "not_found" };
+
+  const { data: row, error: selectError } = await supabase
+    .from("visits")
+    .select(
+      "id, guest_name, visit_type, valid_day, start_time, end_time, valid_until, status, usage_mode, presence, schedule, plates, note, created_at"
+    )
+    .eq("id", id)
+    .maybeSingle();
 
   if (selectError) {
-    console.error("Error fetching visit by ID (security):", selectError);
     return { kind: "error", message: selectError.message };
   }
-
   if (row) {
-    return { kind: "ok", visit: mapVisitFromDB(row as Record<string, unknown>) };
+    return { kind: "ok", visit: mapGuardVisitFromRpc(row) ?? mapVisitFromDB(row as Record<string, unknown>) };
   }
-  if (existsInDb) {
-    return { kind: "rls_denied" };
+  return { kind: "rls_denied" };
+}
+
+export async function listGuardTodaysVisits(): Promise<GuardVisitView[]> {
+  const { data, error } = await supabase.rpc("list_guard_todays_visits");
+
+  if (error) {
+    console.error("[listGuardTodaysVisits]", error);
+    return [];
   }
-  return { kind: "not_found" };
+
+  if (!Array.isArray(data)) return [];
+  return data
+    .map((row) => mapGuardVisitFromRpc(row))
+    .filter((v): v is GuardVisitView => v != null);
+}
+
+export type GuardVisitLogEntry = {
+  id: string;
+  guestName: string;
+  visitType: VisitKind;
+  houseNumber: string | null;
+  status: Visit["status"];
+  createdAt: string;
+  isDelinquent: boolean;
+};
+
+export async function listGuardVisitLog(): Promise<GuardVisitLogEntry[]> {
+  const { data, error } = await supabase.rpc("list_guard_visit_log");
+
+  if (error || !Array.isArray(data)) {
+    console.error("[listGuardVisitLog]", error);
+    return [];
+  }
+
+  return data.map((row) => {
+    const o = row as Record<string, unknown>;
+    return {
+      id: String(o.id ?? ""),
+      guestName: String(o.guest_name ?? ""),
+      visitType: (o.visit_type as VisitKind) ?? "eventual",
+      houseNumber: o.house_number != null ? String(o.house_number) : null,
+      status: (o.status as Visit["status"]) ?? "active",
+      createdAt: String(o.created_at ?? ""),
+      isDelinquent: Boolean(o.is_delinquent),
+    };
+  });
 }
 
 /**

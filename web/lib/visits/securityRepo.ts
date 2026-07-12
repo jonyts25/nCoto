@@ -3,6 +3,7 @@ import type {
   PeekVisitAccessAction,
   RegisterVisitAccessResult,
   Visit,
+  GuardVisitView,
   VisitAccessAction,
   VisitKind,
   VisitPresence,
@@ -17,7 +18,41 @@ import {
   visitSortTimeMinutes,
 } from "./validation";
 
-function mapVisitFromDB(row: Record<string, unknown>): Visit {
+function mapGuardVisitFromRpc(data: unknown): GuardVisitView | null {
+  if (!data || typeof data !== "object") return null;
+  const o = data as Record<string, unknown>;
+  const rawSchedule = o.schedule;
+  let schedule: WeeklySlot[] | undefined;
+  if (rawSchedule) {
+    const parsed = parseWeeklySchedule(rawSchedule);
+    schedule = parsed ?? undefined;
+  }
+  return {
+    id: String(o.id ?? ""),
+    guestName: String(o.guest_name ?? ""),
+    plates: o.plates != null ? String(o.plates) : undefined,
+    note: o.note != null ? String(o.note) : undefined,
+    createdAt: String(o.created_at ?? ""),
+    validUntil: String(o.valid_until ?? ""),
+    status: (o.status as Visit["status"]) ?? "active",
+    visitType: (o.visit_type as VisitKind) ?? "eventual",
+    schedule,
+    validDay: normalizeValidDayString(o.valid_day),
+    startTime: normalizeTimeHm(o.start_time),
+    endTime: normalizeTimeHm(o.end_time),
+    usageMode: o.usage_mode != null ? (String(o.usage_mode) as VisitUsageMode) : undefined,
+    presence:
+      o.presence === "outside" || o.presence === "inside"
+        ? (o.presence as VisitPresence)
+        : o.presence == null
+          ? null
+          : undefined,
+    houseNumber: o.house_number != null ? String(o.house_number) : null,
+    isDelinquent: Boolean(o.is_delinquent),
+  };
+}
+
+function mapVisitFromDB(row: Record<string, unknown>): GuardVisitView {
   const rawSchedule = row.schedule;
   let schedule: WeeklySlot[] | undefined;
   if (rawSchedule) {
@@ -26,7 +61,6 @@ function mapVisitFromDB(row: Record<string, unknown>): Visit {
   }
   return {
     id: String(row.id),
-    residentId: String(row.resident_id ?? ""),
     guestName: String(row.guest_name ?? ""),
     plates: row.plates != null ? String(row.plates) : undefined,
     note: row.note != null ? String(row.note) : undefined,
@@ -149,7 +183,7 @@ export async function registerVisitAccess(
 }
 
 export type SecurityVisitLoadResult =
-  | { kind: "ok"; visit: Visit }
+  | { kind: "ok"; visit: GuardVisitView }
   | { kind: "not_found" }
   | { kind: "rls_denied" }
   | { kind: "rpc_unavailable" }
@@ -159,6 +193,28 @@ export async function loadVisitForSecurityScreen(
   supabase: SupabaseClient,
   id: string
 ): Promise<SecurityVisitLoadResult> {
+  const { data: guardRow, error: guardError } = await supabase.rpc("get_guard_visit_for_security", {
+    p_visit_id: id,
+  });
+
+  if (!guardError && guardRow) {
+    const visit = mapGuardVisitFromRpc(guardRow);
+    if (visit) return { kind: "ok", visit };
+  }
+
+  if (guardError) {
+    const msg = guardError.message ?? "";
+    const code = (guardError as { code?: string }).code;
+    if (
+      code === "42883" ||
+      code === "PGRST202" ||
+      /function.*does not exist/i.test(msg) ||
+      /schema cache/i.test(msg)
+    ) {
+      return { kind: "rpc_unavailable" };
+    }
+  }
+
   const { data: existsRaw, error: peekError } = await supabase.rpc("peek_visit_exists_for_security", {
     p_visit_id: id,
   });
@@ -168,33 +224,33 @@ export async function loadVisitForSecurityScreen(
     const code = (peekError as { code?: string }).code;
     if (
       code === "42883" ||
-      code === "P0001" ||
       code === "PGRST202" ||
       /function.*does not exist/i.test(msg) ||
       /schema cache/i.test(msg)
     ) {
       return { kind: "rpc_unavailable" };
     }
-    if (code === "42501" || /42501|permission|not authorized|autorizado/i.test(msg)) {
-      return { kind: "error", message: msg };
-    }
     return { kind: "error", message: msg || "No se pudo verificar el pase." };
   }
 
   const existsInDb = Boolean(existsRaw);
-  const { data: row, error: selectError } = await supabase.from("visits").select("*").eq("id", id).maybeSingle();
+  if (!existsInDb) return { kind: "not_found" };
+
+  const { data: row, error: selectError } = await supabase
+    .from("visits")
+    .select(
+      "id, guest_name, visit_type, valid_day, start_time, end_time, valid_until, status, usage_mode, presence, schedule, plates, note, created_at"
+    )
+    .eq("id", id)
+    .maybeSingle();
 
   if (selectError) {
     return { kind: "error", message: selectError.message };
   }
-
   if (row) {
-    return { kind: "ok", visit: mapVisitFromDB(row as Record<string, unknown>) };
+    return { kind: "ok", visit: mapGuardVisitFromRpc(row) ?? mapVisitFromDB(row as Record<string, unknown>) };
   }
-  if (existsInDb) {
-    return { kind: "rls_denied" };
-  }
-  return { kind: "not_found" };
+  return { kind: "rls_denied" };
 }
 
 /**
@@ -215,22 +271,36 @@ export async function peekVisitResidentIsDelinquent(
   return { delinquent: Boolean(data) };
 }
 
-export async function listTodaysVisitsForGuard(supabase: SupabaseClient): Promise<Visit[]> {
-  const { data, error } = await supabase
+export async function listTodaysVisitsForGuard(supabase: SupabaseClient): Promise<GuardVisitView[]> {
+  const { data, error } = await supabase.rpc("list_guard_todays_visits");
+
+  if (!error && Array.isArray(data)) {
+    return data
+      .map((row) => mapGuardVisitFromRpc(row))
+      .filter((v): v is GuardVisitView => v != null);
+  }
+
+  if (error) {
+    console.warn("[listTodaysVisitsForGuard] RPC fallback:", error.message);
+  }
+
+  const { data: rows, error: selectError } = await supabase
     .from("visits")
-    .select("*")
+    .select(
+      "id, guest_name, visit_type, valid_day, start_time, end_time, valid_until, status, usage_mode, presence, created_at"
+    )
     .eq("status", "active")
     .order("valid_until", { ascending: true })
     .limit(400);
 
-  if (error || !data) {
-    console.error("[listTodaysVisitsForGuard]", error);
+  if (selectError || !rows) {
+    console.error("[listTodaysVisitsForGuard]", selectError);
     return [];
   }
 
   const now = new Date();
-  const rows = (data as Record<string, unknown>[]).map(mapVisitFromDB);
-  const filtered = rows.filter((v) => isVisitListedForToday(v, now));
+  const mapped = (rows as Record<string, unknown>[]).map(mapVisitFromDB);
+  const filtered = mapped.filter((v) => isVisitListedForToday(v, now));
   filtered.sort((a, b) => visitSortTimeMinutes(a, now) - visitSortTimeMinutes(b, now));
   return filtered;
 }

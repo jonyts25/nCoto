@@ -10,18 +10,48 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "@/src/lib/supabase";
-import { useRouter, Link } from "expo-router";
+import { useRouter, Link, useLocalSearchParams } from "expo-router";
 import { colors } from "@/src/theme/colors";
 
 export default function RegisterScreen() {
+  const { code: codeParam } = useLocalSearchParams<{ code?: string }>();
+  const initialCode = typeof codeParam === "string" ? codeParam : "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [cotoCode, setCotoCode] = useState(initialCode);
+  const [cotoHint, setCotoHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
+  async function validateCotoCode(code: string) {
+    const trimmed = code.trim();
+    if (!trimmed) {
+      setCotoHint(null);
+      return;
+    }
+    const { data, error } = await supabase.rpc("lookup_coto_by_registration_code", {
+      p_code: trimmed,
+    });
+    if (error) {
+      setCotoHint("No se pudo validar el código.");
+      return;
+    }
+    const row = data as { valid?: boolean; coto_name?: string; message?: string } | null;
+    if (row?.valid && row.coto_name) {
+      setCotoHint(`Fraccionamiento: ${row.coto_name}`);
+    } else {
+      setCotoHint(row?.message ?? "Código no reconocido.");
+    }
+  }
+
   async function signUpWithEmail() {
     const trimmedEmail = email.trim().toLowerCase();
+    const trimmedCode = cotoCode.trim();
+    if (!trimmedCode) {
+      Alert.alert("Atención", "Ingresa el código de tu fraccionamiento.");
+      return;
+    }
     if (!trimmedEmail || !password) {
       Alert.alert("Atención", "Ingresa correo y contraseña.");
       return;
@@ -39,6 +69,9 @@ export default function RegisterScreen() {
     const { data, error } = await supabase.auth.signUp({
       email: trimmedEmail,
       password,
+      options: {
+        data: { registration_code: trimmedCode },
+      },
     });
     setLoading(false);
 
@@ -62,7 +95,22 @@ export default function RegisterScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right", "bottom"]}>
       <Text style={styles.title}>Crear cuenta</Text>
-      <Text style={styles.subtitle}>Regístrate para solicitar acceso a tu coto</Text>
+      <Text style={styles.subtitle}>Regístrate con el código que te dio administración</Text>
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.label}>Código del fraccionamiento</Text>
+        <TextInput
+          style={styles.input}
+          onChangeText={(t) => {
+            setCotoCode(t);
+            void validateCotoCode(t);
+          }}
+          value={cotoCode}
+          placeholder="Ej. DEMO-NCOTO-ALPHA"
+          autoCapitalize="characters"
+        />
+        {cotoHint ? <Text style={styles.hint}>{cotoHint}</Text> : null}
+      </View>
 
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Correo electrónico</Text>
@@ -142,4 +190,5 @@ const styles = StyleSheet.create({
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
   linkWrap: { marginTop: 20, alignItems: "center" },
   linkText: { color: colors.primary, fontWeight: "600", fontSize: 15 },
+  hint: { marginTop: 6, fontSize: 13, color: colors.textMuted, fontWeight: "600" },
 });

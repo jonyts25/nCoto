@@ -11,7 +11,12 @@ import {
   peekVisitAccessAction,
   registerVisitAccess,
 } from "@/lib/visits/securityRepo";
-import type { PeekVisitAccessAction, Visit } from "@/lib/visits/types";
+import {
+  acknowledgeEmergency,
+  listActiveEmergencies,
+  type EmergencyAlert,
+} from "@/lib/emergency/repo";
+import type { GuardVisitView, PeekVisitAccessAction } from "@/lib/visits/types";
 import { canValidateVisitNow, formatLocalDateISO } from "@/lib/visits/validation";
 
 function isTypingInField(target: EventTarget | null): boolean {
@@ -37,7 +42,7 @@ function confirmButtonLabel(peek: PeekVisitAccessAction): string {
   return "Registrar ingreso";
 }
 
-function presenceBadgeLabel(peek: PeekVisitAccessAction | null, visit: Visit | null): string | null {
+function presenceBadgeLabel(peek: PeekVisitAccessAction | null, visit: GuardVisitView | null): string | null {
   const mode = peek?.usageMode ?? visit?.usageMode;
   if (mode !== "cycle") return null;
   const presence = peek?.presence ?? visit?.presence;
@@ -46,7 +51,7 @@ function presenceBadgeLabel(peek: PeekVisitAccessAction | null, visit: Visit | n
   return "FUERA";
 }
 
-function listPresenceBadge(visit: Visit): string | null {
+function listPresenceBadge(visit: GuardVisitView): string | null {
   if (visit.usageMode !== "cycle") return null;
   return visit.presence === "inside" ? "DENTRO" : "FUERA";
 }
@@ -61,10 +66,12 @@ export function GuardScanClient() {
   const [lastScanLine, setLastScanLine] = useState("");
   const bufferRef = useRef("");
 
-  const [todaysVisits, setTodaysVisits] = useState<Visit[]>([]);
+  const [todaysVisits, setTodaysVisits] = useState<GuardVisitView[]>([]);
   const [listLoading, setListLoading] = useState(true);
+  const [guardCotoId, setGuardCotoId] = useState<string | null>(null);
+  const [emergencies, setEmergencies] = useState<EmergencyAlert[]>([]);
 
-  const [scannedVisit, setScannedVisit] = useState<Visit | null>(null);
+  const [scannedVisit, setScannedVisit] = useState<GuardVisitView | null>(null);
   const [accessPeek, setAccessPeek] = useState<PeekVisitAccessAction | null>(null);
   const [entryBlockedMessage, setEntryBlockedMessage] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -107,6 +114,14 @@ export function GuardScanClient() {
         if (error) setAuthError(error);
         setSessionReady(true);
       });
+      void supabase
+        .from("profiles")
+        .select("coto_id")
+        .eq("id", session.user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!cancelled && data?.coto_id) setGuardCotoId(String(data.coto_id));
+        });
     });
     const {
       data: { subscription },
@@ -130,13 +145,43 @@ export function GuardScanClient() {
   }, [supabase]);
 
   useEffect(() => {
-    if (!supabase) return;
-    if (role !== "guard" || !userId) {
+    if (!supabase || role !== "guard" || !userId) {
       setListLoading(false);
       return;
     }
     void refreshList();
   }, [supabase, role, userId, refreshList]);
+
+  const refreshEmergencies = useCallback(async () => {
+    if (!supabase || !guardCotoId) return;
+    const list = await listActiveEmergencies(supabase, guardCotoId);
+    setEmergencies(list);
+  }, [supabase, guardCotoId]);
+
+  useEffect(() => {
+    if (!supabase || !guardCotoId || role !== "guard") return;
+    void refreshEmergencies();
+
+    const channel = supabase
+      .channel(`guard-emergency:${guardCotoId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "emergency_alerts",
+          filter: `coto_id=eq.${guardCotoId}`,
+        },
+        () => {
+          void refreshEmergencies();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, guardCotoId, role, refreshEmergencies]);
 
   const resetScanState = useCallback(() => {
     setScannedVisit(null);
@@ -376,6 +421,35 @@ export function GuardScanClient() {
       </header>
 
       <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-2">
+        {emergencies.length > 0 ? (
+          <section className="lg:col-span-2 rounded-xl border-2 border-red-500 bg-red-50 p-4 shadow-sm">
+            <h2 className="mb-2 text-lg font-bold text-red-900">Alertas de emergencia activas</h2>
+            <ul className="space-y-2">
+              {emergencies.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-3">
+                  <div>
+                    <p className="font-semibold text-red-900">
+                      SOS — Casa {a.houseNumber ?? "sin número"}
+                    </p>
+                    <p className="text-xs text-red-700">
+                      {new Date(a.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800"
+                    onClick={() =>
+                      void acknowledgeEmergency(supabase!, a.id).then(() => refreshEmergencies())
+                    }
+                  >
+                    Confirmar atención
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <section className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
           <h2 className="mb-2 text-lg font-semibold">Último escaneo (buffer)</h2>
           <p className="mb-3 font-mono text-xs break-all text-zinc-600">{lastScanLine || "—"}</p>
@@ -410,6 +484,7 @@ export function GuardScanClient() {
               <p className="text-sm text-red-800">{entryBlockedMessage}</p>
               <p className="text-sm text-zinc-600">
                 Visitante: <span className="font-medium">{scannedVisit.guestName}</span>
+                {scannedVisit.houseNumber ? ` · Casa ${scannedVisit.houseNumber}` : ""}
               </p>
               <button type="button" onClick={resetScanState} className="rounded-lg border border-zinc-300 px-4 py-2">
                 Cerrar
@@ -435,6 +510,10 @@ export function GuardScanClient() {
               </div>
               <p className="text-sm">
                 <span className="font-medium">{scannedVisit.guestName}</span> · {scannedVisit.visitType}
+                {scannedVisit.houseNumber ? ` · Casa ${scannedVisit.houseNumber}` : ""}
+                {scannedVisit.isDelinquent ? (
+                  <span className="ml-1 font-semibold text-red-700">· Mora</span>
+                ) : null}
                 {scannedVisit.validUntil
                   ? ` · hasta ${new Date(scannedVisit.validUntil).toLocaleString()}`
                   : ""}
@@ -518,6 +597,8 @@ export function GuardScanClient() {
                       </p>
                       <p className="text-xs text-zinc-500">
                         {v.visitType}
+                        {v.houseNumber ? ` · Casa ${v.houseNumber}` : ""}
+                        {v.isDelinquent ? " · mora" : ""}
                         {v.validDay ? ` · día ${v.validDay}` : ""} · hasta{" "}
                         {new Date(v.validUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </p>

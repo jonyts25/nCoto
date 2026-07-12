@@ -1,5 +1,5 @@
 -- NCoto Fase 1.1 — usage_mode, presence, register_visit_access, hardening mark_visit_used.
--- Solo migración local; no aplicar en producción sin revisión.
+-- Aplicar en remoto antes del cierre MVP v1 (clientes web/móvil dependen de estas RPCs).
 
 -- ---------------------------------------------------------------------------
 -- 1) Enums
