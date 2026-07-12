@@ -10,70 +10,28 @@
 1. Aplicar migraciones en Supabase (`supabase db push` o SQL Editor en orden).
 2. Ejecutar `supabase/seed-demo.sql` secciones A y B.
 3. Crear usuarios en **Authentication → Users** (Auto Confirm ✅).
-4. Ejecutar los `UPDATE` de perfiles (sección abajo) con UUID reales de Auth.
-5. Ejecutar sección C de `seed-demo.sql` (visitas).
-6. Verificar con `scripts/verify-supabase-production.sql`.
+4. Ejecutar **`supabase/scripts/demo_assign_profiles_and_visits.sql`** (perfiles + visitas sección C).
+5. Verificar con `scripts/verify-supabase-production.sql`.
 
 ---
 
-## Usuarios demo
+## Usuarios demo (Auth 2026-07-12)
 
-| Email | Rol | Coto | Código registro | Casa | Notas |
-|-------|-----|------|-----------------|------|-------|
-| `alpha.residente1@ncoto.demo` | resident | Alpha | DEMO-NCOTO-ALPHA | 10 | Owner, aprobado |
-| `alpha.residente2@ncoto.demo` | resident | Alpha | DEMO-NCOTO-ALPHA | 4 | Tenant, aprobado |
-| `alpha.residente3@ncoto.demo` | resident | Alpha | DEMO-NCOTO-ALPHA | — | Pending (onboarding demo) |
-| `alpha.guardia@ncoto.demo` | guard | Alpha | — | — | Caseta web + móvil |
-| `alpha.admin@ncoto.demo` | coto_admin | Alpha | — | — | Morosidad + directorio |
-| `beta.residente1@ncoto.demo` | resident | Beta | DEMO-NCOTO-BETA | 2 | Aislamiento multi-tenant |
-| `beta.guardia@ncoto.demo` | guard | Beta | — | — | Segundo coto |
-| `beta.admin@ncoto.demo` | coto_admin | Beta | — | — | Segundo coto |
+| Email | UUID | Rol | Coto | Casa |
+|-------|------|-----|------|------|
+| `alpha.residente1@ncoto.demo` | `fe20bf9d-f29e-402d-a54a-fdf3b7cc2bd3` | resident | Alpha | 10 |
+| `alpha.residente2@ncoto.demo` | `928e9fce-a74e-4030-aea7-4dd6d3cf76e0` | resident | Alpha | 4 |
+| `alpha.residente3@ncoto.demo` | `8ad9845f-1c53-4501-a878-9c6cbee84d36` | resident | Alpha | — (pending) |
+| `alpha.guardia@ncoto.demo` | `b0bbf5ba-7469-4af2-847c-bd5c7c0b9516` | guard | Alpha | — |
+| `alpha.admin@ncoto.demo` | `5bb5ef24-50c0-421e-876f-b7e3f098532c` | coto_admin | Alpha | — |
+| `beta.residente1@ncoto.demo` | `132518a8-db55-4498-9a45-bf646b95b114` | resident | Beta | 2 |
+| `beta.guardia@ncoto.demo` | `3b562e72-ec59-4141-960b-1fdf7e3c3ce8` | guard | Beta | — |
+| `beta.admin@ncoto.demo` | `935e09b0-7408-4468-9080-a9ec1915425e` | coto_admin | Beta | — |
 
----
+**Property IDs:** casa 10 `cccccccc-cccc-4ccc-8ccc-cccccccccc10` · casa 4 `2e9a3014-c32b-4674-8c1e-ae53dda37be4` · lote Beta 2 `2e790258-d0a4-4af9-9c9d-252cc5c01575`
 
-## UPDATE profiles (reemplazar `<UID_*>` y `<PROPERTY_ID_*>`)
-
-Obtener property id:
-
-```sql
-SELECT id, house_number, coto_id FROM public.properties
-WHERE coto_id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'::uuid AND house_number IN ('10','4');
-```
-
-```sql
--- ALPHA residente 1 (casa 10)
-UPDATE public.profiles SET
-  coto_id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'::uuid,
-  role = 'resident', property_id = '<PROPERTY_ID_CASA_10>'::uuid,
-  house_number = '10', display_name = 'Vecino Alpha 10', full_name = 'Vecino Alpha 10',
-  approval_status = 'approved', occupancy_kind = 'owner',
-  email = 'alpha.residente1@ncoto.demo'
-WHERE id = '<UID_ALPHA_RES1>'::uuid;
-
--- ALPHA residente 2 (casa 4, tenant)
-UPDATE public.profiles SET
-  coto_id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'::uuid,
-  role = 'resident', property_id = '<PROPERTY_ID_CASA_4>'::uuid,
-  house_number = '4', display_name = 'Inquilino Alpha 4', full_name = 'Inquilino Alpha 4',
-  approval_status = 'approved', occupancy_kind = 'tenant',
-  email = 'alpha.residente2@ncoto.demo'
-WHERE id = '<UID_ALPHA_RES2>'::uuid;
-
--- ALPHA guardia + admin (sin property_id)
-UPDATE public.profiles SET
-  coto_id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'::uuid,
-  role = 'guard', display_name = 'Guardia Alpha', approval_status = 'approved',
-  email = 'alpha.guardia@ncoto.demo'
-WHERE id = '<UID_ALPHA_GUARD>'::uuid;
-
-UPDATE public.profiles SET
-  coto_id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'::uuid,
-  role = 'coto_admin', display_name = 'Admin Alpha', approval_status = 'approved',
-  email = 'alpha.admin@ncoto.demo'
-WHERE id = '<UID_ALPHA_ADMIN>'::uuid;
-
--- BETA (mismo patrón con coto bbbbbbbb-...)
-```
+Script listo (UUID reales + bypass trigger de rol + visitas):  
+`supabase/scripts/demo_assign_profiles_and_visits.sql`
 
 ---
 
