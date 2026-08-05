@@ -1,6 +1,6 @@
 # NCoto — Fases de descongelamiento de módulos
 
-**Última actualización:** 2026-08-05  
+**Última actualización:** 2026-08-05 (Avisos Fase 1 + sync scope)  
 **Alcance comercial maestro:** `NCOTO_MVP_SCOPE.md`  
 **Auditoría inicial:** `NCOTO_MODULOS_CONGELADOS_AUDIT.md`  
 **Pendientes operativos:** `PENDIENTES_FASE2.md`
@@ -16,10 +16,10 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | Auditoría 4 módulos congelados | ✅ Hecho | — | Solo diagnóstico | [#3](https://github.com/jonyts25/ncoto/pull/3) |
 | Comprobantes de pago + Storage | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#4](https://github.com/jonyts25/ncoto/pull/4) |
 | Mesa directiva + Tesorería | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#5](https://github.com/jonyts25/ncoto/pull/5) |
-| Avisos / announcements | ⏸ Pendiente | ⏸ Pendiente | Congelado | — |
+| Avisos / announcements | ✅ Hecho | ⏸ Pendiente | Congelado | — (PR pendiente) |
 | Finanzas avanzadas | ⏸ Pendiente | ⏸ Pendiente | Congelado | — |
 
-**Operación pendiente (transversal):** push de resultado de comprobante — config real en `ncoto_internal.push_edge_config` (ver [§ Push comprobantes](#push-comprobantes-config-bd)).
+| — | Push comprobantes + avisos: config BD con placeholders — **pendiente usuario** (infra compartida) |
 
 ---
 
@@ -31,7 +31,8 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | 2026-08-05 | Auditoría técnica de 4 módulos congelados |
 | 2026-08-05 | Comprobantes: Fase 1 (RLS Storage) + Fase 2 (vendible) mergeados |
 | 2026-08-05 | Mesa directiva + Tesorería: Fase 1 (investigación) + Fase 2 (cableado) mergeados |
-| — | Push comprobantes: config BD con placeholders — **pendiente usuario** |
+| 2026-08-05 | Scope sync: `NCOTO_MVP_SCOPE.md` alineado con descongelamiento PR #4/#5 |
+| 2026-08-05 | Avisos: Fase 1 (políticas UPDATE/DELETE + diagnóstico push) |
 
 ---
 
@@ -150,18 +151,35 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 
 ---
 
-## 3. Avisos / announcements — no iniciado
+## 3. Avisos / announcements
 
-**Estado comercial:** congelado (`NCOTO_MVP_SCOPE.md`)
+**Estado comercial:** congelado (`NCOTO_MVP_SCOPE.md`) — Fase 1 técnica completada; descongelamiento comercial pendiente de Fase 2 (UI).
 
-**Trabajo estimado (desde auditoría):** esfuerzo **M** — BD/RLS ~60 %; falta muro residente, CRUD editorial, audiencia en UI, push.
+### Fase 1 — Políticas UPDATE/DELETE + diagnóstico push
 
-**Fases propuestas (cuando se apruebe descongelar):**
+**Objetivo:** permitir editar/archivar avisos con RLS acotado por coto; confirmar si push comparte infra con comprobantes.
 
-| Fase | Objetivo tentativo |
-|------|-------------------|
-| Fase 1 | Políticas UPDATE/DELETE; desplegar push compartido con comprobantes |
-| Fase 2 | Tab visible admin; feed residente/guardia; selector de audiencia |
+| Item | Estado | Notas |
+|------|--------|-------|
+| Política UPDATE (`announcements_update_publishers_or_admin`) | ✅ | Admin/coto_admin del coto, o autor original (`created_by`) si sigue siendo publisher |
+| Política DELETE (`announcements_delete_publishers_or_admin`) | ✅ | Misma regla que UPDATE |
+| Trigger `updated_at` en UPDATE | ✅ | `trg_announcements_updated_at` |
+| GRANT UPDATE, DELETE a `authenticated` | ✅ | |
+| Migración versionada | ✅ | `supabase/migrations/20260805130000_announcements_update_delete_policies.sql` |
+| Diagnóstico push compartido | ✅ | Ver [§ Push compartido](#push-compartido-comprobantes--avisos) |
+| UI (muro, CRUD, selector audiencia) | ⏸ | Fase 2 — prompt posterior |
+
+**Criterio de cierre Fase 1:** publisher puede editar/archivar su aviso; admin/coto_admin puede editar/archivar cualquier aviso del coto; otro coto no puede modificar filas ajenas.
+
+### Fase 2 — Vendible en producto (pendiente)
+
+| Item | Estado |
+|------|--------|
+| Tab admin visible (no `href: null`) | ⏸ |
+| Feed / muro residente y guardia | ⏸ |
+| CRUD editorial en UI (editar, archivar) | ⏸ |
+| Selector de audiencia en UI | ⏸ |
+| Descongelar en `NCOTO_MVP_SCOPE.md` | ⏸ |
 
 **Referencia:** `NCOTO_MODULOS_CONGELADOS_AUDIT.md` §2.
 
@@ -179,6 +197,28 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 
 ## Operación transversal
 
+### Push compartido (comprobantes + avisos)
+
+**Diagnóstico Fase 1 Avisos (2026-08-05):** comprobantes y avisos **comparten la misma infraestructura**. No hace falta wiring adicional para avisos.
+
+| Capa | Comprobantes | Avisos |
+|------|--------------|--------|
+| Config BD | `ncoto_internal.push_edge_config` (1 fila) | **Misma** |
+| Cola | `ncoto_internal.enqueue_push_notification()` vía `pg_net` | **Misma** |
+| Edge Function | `supabase/functions/push-notifications/index.ts` | **Misma** |
+| Secreto | `PUSH_NOTIFICATIONS_WEBHOOK_SECRET` | **Mismo** |
+| Trigger SQL | `trg_push_on_payment_submission_status` → `{kind: 'payment_submission', id, status}` | `trg_push_on_announcement_insert` → `{kind: 'announcement', id}` |
+| Handler Edge | `handlePaymentById()` — 1 token (residente autor del comprobante) | `handleAnnouncementByRow()` — tokens filtrados por `audience` + `coto_id` |
+
+**Implicaciones:**
+
+1. **Un solo deploy + un solo UPDATE en `push_edge_config` habilita push de comprobantes y de avisos.**
+2. Avisos solo disparan push en **INSERT** (no en UPDATE/DELETE). Editar o archivar un aviso no reenvía notificación — comportamiento actual aceptable para Fase 1.
+3. El bloqueo actual (placeholders en `push_edge_config` + Edge Function sin desplegar) afecta **ambos** módulos por igual.
+4. La Edge Function también acepta payloads formato Database Webhook (`table: announcements`, `type: INSERT`) además del formato compacto de triggers — compatibilidad futura sin cambios.
+
+**Pasos para cerrar (una vez, sirve para ambos):** ver [§ Push comprobantes](#push-comprobantes-config-bd).
+
 ### Push comprobantes (config BD)
 
 **Estado:** ⏸ Pendiente — bloquea notificación al residente al aprobar/rechazar comprobante.
@@ -192,7 +232,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 3. Ejecutar UPDATE en SQL Editor con URL, anon key y webhook secret reales (plantilla en el script).
 4. Probar: aprobar/rechazar comprobante con residente que tenga `expo_push_token` registrado.
 
-**Nota:** triggers en BD ya están listos desde `20260516120000_expo_push_notifications_triggers.sql`.
+**Nota:** triggers en BD ya están listos desde `20260516120000_expo_push_notifications_triggers.sql`. El trigger de avisos usa la misma función de cola.
 
 ### Supabase remoto — comprobantes (checklist usuario)
 
