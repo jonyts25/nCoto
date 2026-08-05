@@ -24,6 +24,18 @@ type ProfileRow = {
   active_coto_id: string | null;
 };
 
+function canAccessTreasury(role: string | undefined): boolean {
+  return role === "board_member" || role === "admin" || role === "coto_admin";
+}
+
+function effectiveCotoId(profile: ProfileRow | null): string | null {
+  if (!profile?.coto_id) return null;
+  if (profile.role === "admin") {
+    return profile.active_coto_id ?? profile.coto_id;
+  }
+  return profile.coto_id;
+}
+
 export function BoardTreasuryClient() {
   const [supabase, setSupabase] = useState<SupabaseClient | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
@@ -58,10 +70,7 @@ export function BoardTreasuryClient() {
     setProfile(data as ProfileRow);
   }, []);
 
-  const cotoIdForBoard = useMemo(() => {
-    if (!profile?.coto_id) return null;
-    return profile.coto_id;
-  }, [profile]);
+  const cotoIdForBoard = useMemo(() => effectiveCotoId(profile), [profile]);
 
   const loadFinances = useCallback(async () => {
     if (!supabase || !cotoIdForBoard) return;
@@ -108,7 +117,7 @@ export function BoardTreasuryClient() {
   }, [supabase, loadProfile]);
 
   useEffect(() => {
-    if (!supabase || !cotoIdForBoard || profile?.role !== "board_member") return;
+    if (!supabase || !cotoIdForBoard || !canAccessTreasury(profile?.role)) return;
     void loadFinances();
   }, [supabase, cotoIdForBoard, profile?.role, loadFinances]);
 
@@ -208,13 +217,15 @@ export function BoardTreasuryClient() {
     );
   }
 
-  if (profile.role !== "board_member") {
+  if (profile.role !== "board_member" && profile.role !== "admin" && profile.role !== "coto_admin") {
     return (
       <div className="mx-auto max-w-lg px-6 py-16 text-center">
-        <p className="text-lg font-semibold text-amber-900">Acceso solo para mesa directiva</p>
+        <p className="text-lg font-semibold text-amber-900">Acceso solo para tesorería del coto</p>
         <p className="mt-2 text-slate-600">
-          Esta vista es exclusiva del rol <code className="rounded bg-slate-200 px-1">board_member</code>. Tu rol
-          actual: <code className="rounded bg-slate-100 px-1">{profile.role}</code>
+          Esta vista es para <code className="rounded bg-slate-200 px-1">board_member</code>,{" "}
+          <code className="rounded bg-slate-100 px-1">admin</code> o{" "}
+          <code className="rounded bg-slate-100 px-1">coto_admin</code>. Tu rol actual:{" "}
+          <code className="rounded bg-slate-100 px-1">{profile.role}</code>
         </p>
         <button
           type="button"

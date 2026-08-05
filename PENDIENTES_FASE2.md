@@ -20,8 +20,8 @@ Items detectados durante el cierre MVP v1 que **no** se implementaron por regla 
 
 | Item | Motivo / nota |
 |------|----------------|
-| Comprobantes de pago / `pending_payments` | Código congelado comercialmente |
-| Tesorería / `board_member` | Tabs ocultas |
+| Comprobantes de pago / `pending_payments` | Descongelado 2026-08-05 — ver NCOTO_MVP_SCOPE.md |
+| Tesorería / `board_member` | Descongelado 2026-08-05 — tab Tesorería visible |
 | `announcements` | Tab oculta |
 | Módulo `deliveries` UI | Solo BD |
 | Partner Admin multi-coto | Diseño en `ROLES_AND_PERMISSIONS.md` |
@@ -31,6 +31,7 @@ Items detectados durante el cierre MVP v1 que **no** se implementaron por regla 
 
 | Item | Nota |
 |------|------|
+| **Push comprobantes — config real en BD** | ⏸ Pendiente: `ncoto_internal.push_edge_config` tiene placeholders (`TU_PROJECT_REF`, etc.). Corregir con UPDATE + probar en dispositivo. Ver scripts/setup-push-notifications.sh |
 | E2E automatizado (Detox/Playwright) | Smoke manual C1–C7 pendiente confirmación en dispositivo real |
 | Verificación Supabase remota | Ejecutar `scripts/verify-supabase-production.sql` en proyecto enlazado |
 
