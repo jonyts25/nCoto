@@ -53,6 +53,13 @@ export default function ResidentLayout() {
         }}
       />
       <Tabs.Screen
+        name="announcements"
+        options={{
+          title: "Avisos",
+          tabBarIcon: ({ color }) => <Ionicons name="megaphone-outline" size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="payments"
         options={{
           title: "Pagos",

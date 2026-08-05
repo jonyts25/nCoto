@@ -24,7 +24,7 @@ Items detectados durante el cierre MVP v1 que **no** se implementaron por regla 
 |------|----------------|
 | Comprobantes de pago / `pending_payments` | Descongelado 2026-08-05 — ver NCOTO_MVP_SCOPE.md |
 | Tesorería / `board_member` | Descongelado 2026-08-05 — tab Tesorería visible |
-| `announcements` | Tab oculta |
+| `announcements` | Descongelado 2026-08-05 — ver NCOTO_MVP_SCOPE.md |
 | Módulo `deliveries` UI | Solo BD |
 | Partner Admin multi-coto | Diseño en `ROLES_AND_PERMISSIONS.md` |
 | CI/CD pipeline | No bloquea demo |

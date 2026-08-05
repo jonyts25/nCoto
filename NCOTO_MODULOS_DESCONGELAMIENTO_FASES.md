@@ -1,6 +1,6 @@
 # NCoto — Fases de descongelamiento de módulos
 
-**Última actualización:** 2026-08-05 (Avisos Fase 1 + sync scope)  
+**Última actualización:** 2026-08-05 (Avisos Fase 2 + descongelamiento comercial)  
 **Alcance comercial maestro:** `NCOTO_MVP_SCOPE.md`  
 **Auditoría inicial:** `NCOTO_MODULOS_CONGELADOS_AUDIT.md`  
 **Pendientes operativos:** `PENDIENTES_FASE2.md`
@@ -16,7 +16,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | Auditoría 4 módulos congelados | ✅ Hecho | — | Solo diagnóstico | [#3](https://github.com/jonyts25/nCoto/pull/3) |
 | Comprobantes de pago + Storage | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#4](https://github.com/jonyts25/nCoto/pull/4) |
 | Mesa directiva + Tesorería | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#5](https://github.com/jonyts25/nCoto/pull/5) |
-| Avisos / announcements | ✅ Hecho | ⏸ Pendiente | Congelado | [#7](https://github.com/jonyts25/nCoto/pull/7) |
+| Avisos / announcements | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#8](https://github.com/jonyts25/nCoto/pull/8) |
 | Finanzas avanzadas | ⏸ Pendiente | ⏸ Pendiente | Congelado | — |
 
 | — | Push comprobantes + avisos: config BD con placeholders — **pendiente usuario** (infra compartida) |
@@ -32,7 +32,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | 2026-08-05 | Comprobantes: Fase 1 (RLS Storage) + Fase 2 (vendible) mergeados |
 | 2026-08-05 | Mesa directiva + Tesorería: Fase 1 (investigación) + Fase 2 (cableado) mergeados |
 | 2026-08-05 | Scope sync: `NCOTO_MVP_SCOPE.md` alineado con descongelamiento PR #4/#5 |
-| 2026-08-05 | Avisos Fase 1: migración `20260805130000` aplicada en Supabase remoto |
+| 2026-08-05 | Avisos Fase 2: UI (tabs, muro, CRUD, audiencia) + scope descongelado |
 
 ---
 
@@ -50,7 +50,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 1. Storage `payment_proofs_select_admin` — lectura cross-tenant → **corregido en Fase 1 comprobantes**
 2. Push silencioso si falta config Edge → **pendiente operación**
 3. `board_member` + `visits_insert` — investigado en Fase 1 mesa → **no requiere cambio RLS**
-4. `announcements` sin UPDATE/DELETE → **pendiente al descongelar avisos**
+4. `announcements` UPDATE/DELETE → **corregido Fase 1 avisos**; SELECT editorial Fase 2
 5. `coto_finances` append-only → **documentado; sin cambio en esta iteración**
 
 ---
@@ -153,36 +153,53 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 
 ## 3. Avisos / announcements
 
-**Estado comercial:** congelado (`NCOTO_MVP_SCOPE.md`) — Fase 1 técnica completada; descongelamiento comercial pendiente de Fase 2 (UI).
+**Decisión comercial:** descongelado **2026-08-05** (`NCOTO_MVP_SCOPE.md`)  
+**PR Fase 1:** [#7](https://github.com/jonyts25/nCoto/pull/7) — UPDATE/DELETE RLS  
+**PR Fase 2:** [#8](https://github.com/jonyts25/nCoto/pull/8) — UI + scope
 
 ### Fase 1 — Políticas UPDATE/DELETE + diagnóstico push
 
-**Objetivo:** permitir editar/archivar avisos con RLS acotado por coto; confirmar si push comparte infra con comprobantes.
+| Item | Estado | Notas |
+|------|--------|-------|
+| Política UPDATE / DELETE | ✅ | `20260805130000_announcements_update_delete_policies.sql` |
+| Aplicada en Supabase remoto | ✅ | Confirmado 2026-08-05 |
+| Trigger push INSERT (`trg_push_on_announcement_insert`) | ✅ | Ya existía en `20260516120000`; comparte Edge Function con comprobantes |
+
+**PR:** #7 — mergeado en `main`
+
+### Fase 2 — Vendible en producto
 
 | Item | Estado | Notas |
 |------|--------|-------|
-| Política UPDATE (`announcements_update_publishers_or_admin`) | ✅ | Admin/coto_admin del coto, o autor original (`created_by`) si sigue siendo publisher |
-| Política DELETE (`announcements_delete_publishers_or_admin`) | ✅ | Misma regla que UPDATE |
-| Trigger `updated_at` en UPDATE | ✅ | `trg_announcements_updated_at` |
-| GRANT UPDATE, DELETE a `authenticated` | ✅ | |
-| Migración versionada | ✅ | `supabase/migrations/20260805130000_announcements_update_delete_policies.sql` |
-| Aplicada en Supabase remoto (SQL Editor) | ✅ | Confirmado 2026-08-05 |
-| Diagnóstico push compartido | ✅ | Ver [§ Push compartido](#push-compartido-comprobantes--avisos) |
-| UI (muro, CRUD, selector audiencia) | ⏸ | Fase 2 — prompt posterior |
+| Tab Avisos visible (admin) | ✅ | `mobile/app/(admin)/_layout.tsx` |
+| Tab Avisos visible (residente / board) | ✅ | `mobile/app/(resident)/_layout.tsx` |
+| Tab Avisos visible (guardia) | ✅ | `mobile/app/(security)/_layout.tsx` |
+| Muro residente/guardia | ✅ | `AnnouncementFeedScreen` + `(resident)/announcements`, `(security)/announcements` |
+| CRUD admin (crear, editar, archivar, eliminar) | ✅ | `mobile/app/(admin)/announcements.tsx` |
+| Selector audiencia (enum por rol) | ✅ | `all`, `residents`, `guards`, `admins`, `board_members` — **sin torre/sección** |
+| Leído/no leído | ⚠️ Local | AsyncStorage por dispositivo — **sin tabla en BD** |
+| SELECT editorial (activo/archivado) | ✅ | `20260805140000_announcements_select_editorial.sql` |
+| Push al publicar en dispositivo | ⏸ | Config ops pendiente (`push_edge_config`) |
 
-**Criterio de cierre Fase 1:** publisher puede editar/archivar su aviso; admin/coto_admin puede editar/archivar cualquier aviso del coto; otro coto no puede modificar filas ajenas.
+**Limitaciones documentadas (no prometer):**
 
-**PR:** #7 — `cursor/scope-sync-announcements-f1-85cd`
+- Audiencia = enum por **rol**, no por torre/unidad/sección.
+- Estado leído = **solo local** al dispositivo.
+- Push = infra lista; config manual pendiente.
 
-### Fase 2 — Vendible en producto (pendiente)
+**Migraciones Fase 2:**
 
-| Item | Estado |
+- `supabase/migrations/20260805140000_announcements_select_editorial.sql`
+
+**Archivos principales:**
+
+| Capa | Rutas |
 |------|--------|
-| Tab admin visible (no `href: null`) | ⏸ |
-| Feed / muro residente y guardia | ⏸ |
-| CRUD editorial en UI (editar, archivar) | ⏸ |
-| Selector de audiencia en UI | ⏸ |
-| Descongelar en `NCOTO_MVP_SCOPE.md` | ⏸ |
+| Repo compartido | `mobile/src/features/announcements/repo.ts`, `constants.ts`, `readState.ts` |
+| Muro | `mobile/src/features/announcements/AnnouncementFeedScreen.tsx` |
+| Admin CRUD | `mobile/app/(admin)/announcements.tsx` |
+
+**Verificación local (2026-08-05):** `npx tsc --noEmit` mobile OK; `npm run build` web OK.
 
 **Referencia:** `NCOTO_MODULOS_CONGELADOS_AUDIT.md` §2.
 
