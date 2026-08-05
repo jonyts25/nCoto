@@ -2,6 +2,8 @@
 
 Items detectados durante el cierre MVP v1 que **no** se implementaron por regla de scope.
 
+**Avance por módulo descongelado:** ver `NCOTO_MODULOS_DESCONGELAMIENTO_FASES.md`.
+
 ---
 
 ## Fase 2

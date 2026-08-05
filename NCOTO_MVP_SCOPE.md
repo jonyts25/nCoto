@@ -6,7 +6,7 @@
 **Descongelamiento parcial (mesa directiva + tesorería):** 2026-08-05  
 **Regla:** Nada entra al MVP v1 sin aprobación explícita de producto. El código puede existir; lo que no está aquí **no se promete ni se demo como producto**.
 
-Documentos relacionados: `NCOTO_ROADMAP.md`, `NCOTO_DEMO_FLOW.md`, `NCOTO_TECH_STABILIZATION.md`, `NCOTO_POSITIONING.md`, `MVP_VERIFICATION_REPORT.md`.
+Documentos relacionados: `NCOTO_MODULOS_DESCONGELAMIENTO_FASES.md`, `NCOTO_ROADMAP.md`, `NCOTO_DEMO_FLOW.md`, `NCOTO_TECH_STABILIZATION.md`, `NCOTO_POSITIONING.md`, `MVP_VERIFICATION_REPORT.md`.
 
 ---
 
