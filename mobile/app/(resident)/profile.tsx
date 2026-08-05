@@ -10,9 +10,13 @@ import { ScreenHeader } from "@/src/components/ScreenHeader";
 import { colors } from "@/src/theme/colors";
 import { formatHouseLabel } from "@/src/features/properties/formatHouseLabel";
 
+function canAccessTreasury(role: string | null | undefined): boolean {
+  return role === "board_member" || role === "admin" || role === "coto_admin";
+}
+
 export default function ResidentProfile() {
   const router = useRouter();
-  const { session, profile } = useAuth();
+  const { session, profile, userRole } = useAuth();
   const [property, setProperty] = useState<PropertyRow | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -41,6 +45,7 @@ export default function ResidentProfile() {
   const secondaryLine = labelFromProperty || session?.user?.email || "";
 
   const maintenanceOk = property ? !property.is_delinquent : true;
+  const showTreasuryLink = canAccessTreasury(userRole);
 
   const signOut = () => {
     Alert.alert("Cerrar sesión", "¿Salir de la aplicación?", [
@@ -88,6 +93,18 @@ export default function ResidentProfile() {
               <Text style={styles.linkTitle}>Comprobantes de pago</Text>
               <Text style={styles.linkSub}>Sube transferencias o recibos para revisión</Text>
             </Pressable>
+
+            {showTreasuryLink ? (
+              <Pressable
+                style={styles.linkCard}
+                onPress={() => router.push("/(resident)/treasury" as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Ir a tesorería del coto"
+              >
+                <Text style={styles.linkTitle}>Tesorería</Text>
+                <Text style={styles.linkSub}>Saldo del coto, movimientos y registro de egresos</Text>
+              </Pressable>
+            ) : null}
 
             <Button title="Cerrar sesión" variant="danger" onPress={signOut} />
           </>

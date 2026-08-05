@@ -24,6 +24,10 @@ import {
   type CotoFinanceRow,
 } from "@/src/features/board/treasuryRepo";
 
+function canAccessTreasury(role: string | null | undefined): boolean {
+  return role === "board_member" || role === "admin" || role === "coto_admin";
+}
+
 function formatMoney(n: number): string {
   return n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 }
@@ -70,7 +74,7 @@ export default function ResidentTreasuryScreen() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (userRole === "board_member") return;
+    if (canAccessTreasury(userRole)) return;
     if (userRole == null) return;
     const key = `treasury-kick:${userRole}`;
     if (kickRef.current === key) return;
@@ -89,7 +93,7 @@ export default function ResidentTreasuryScreen() {
     );
   }
 
-  if (userRole !== "board_member") {
+  if (!canAccessTreasury(userRole)) {
     return (
       <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
         <View style={styles.kickWrap}>

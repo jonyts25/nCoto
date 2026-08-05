@@ -13,6 +13,7 @@ import type { UserAppRole } from "@/src/features/visits/types";
 function homePathForRole(role: UserAppRole | null): "/(admin)" | "/(security)" | "/(resident)" {
   if (role === "admin" || role === "coto_admin") return "/(admin)";
   if (role === "guard") return "/(security)";
+  // resident y board_member comparten (resident): mesa directiva ve tab Tesorería en el layout.
   return "/(resident)";
 }
 

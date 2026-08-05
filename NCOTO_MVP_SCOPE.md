@@ -3,6 +3,7 @@
 **Estado:** CONGELADO — fase de cierre MVP.  
 **Fecha de congelamiento:** 2026-06-01  
 **Descongelamiento parcial (comprobantes de pago):** 2026-08-05  
+**Descongelamiento parcial (mesa directiva + tesorería):** 2026-08-05  
 **Regla:** Nada entra al MVP v1 sin aprobación explícita de producto. El código puede existir; lo que no está aquí **no se promete ni se demo como producto**.
 
 Documentos relacionados: `NCOTO_ROADMAP.md`, `NCOTO_DEMO_FLOW.md`, `NCOTO_TECH_STABILIZATION.md`, `NCOTO_POSITIONING.md`, `MVP_VERIFICATION_REPORT.md`.
@@ -53,10 +54,10 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Registro + solicitud de acceso | ✅ opcional piloto | Onboarding → espera → admin aprueba |
 | Perfil / cuenta básica | ✅ | Nombre, casa, coto |
 | Subir comprobantes de pago | ✅ | Tab Pagos; monto obligatorio si `cotos.require_payment_amount` (default true) |
+| Tesorería (mesa directiva) | ✅ | Rol `board_member`: tab Tesorería + enlace en perfil; web `/mesa/tesoreria` |
 
 | Capacidad | MVP v1 |
 |-----------|--------|
-| Tesorería (mesa directiva) | ❌ Roadmap |
 | Emergencia con alerta a caseta | ❌ Roadmap |
 | Push notifications (general) | ❌ Roadmap — push de resultado de comprobante incluido vía Edge Function |
 
@@ -84,6 +85,7 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Alta de usuarios (guardia, residente) | ✅ opcional | Edge Function `admin-create-user` (desplegada) |
 | Selector de coto (superadmin) | ✅ | Solo si el partner opera varios cotos |
 | Validación de comprobantes de pago | ✅ | Tab Pagos admin + web `/admin/dashboard`; historial y export CSV |
+| Tesorería del coto (lectura/egresos) | ✅ | RLS `coto_finances`; web `/mesa/tesoreria` (admin/coto_admin/board_member) |
 | Gestión masiva ERP (cobranza, contabilidad) | ❌ | Fuera de v1 |
 | Publicación de avisos / alertas | ❌ Roadmap | Existe en código; no protagonista v1 |
 | Reportes avanzados / analytics | ❌ Roadmap | |
@@ -93,7 +95,7 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Capacidad | Incluido |
 |-----------|----------|
 | Multi-tenant por `coto_id` + RLS | ✅ |
-| Roles: `resident`, `guard`, `admin`, `coto_admin` | ✅ |
+| Roles: `resident`, `guard`, `admin`, `coto_admin`, `board_member` | ✅ |
 | Auditoría básica vía `visit_access_log` + estado de visita | ✅ |
 | Migraciones Supabase aplicadas (13/13 verificadas en remoto enlazado) | ✅ requisito técnico |
 
@@ -116,7 +118,7 @@ Lista explícita — **congeladas temporalmente** (aunque haya código en el rep
 | Finanzas avanzadas (tesorería, reconciliación, ingreso automático por pago) | Implementado parcial | **Roadmap futuro — NO MVP** |
 | Comprobantes de pago + Storage | ✅ Descongelado 2026-08-05 | **Incluido MVP v1** — ver tablas arriba |
 | Avisos / announcements con audiencias | Implementado | **Roadmap futuro — NO MVP** |
-| Mesa directiva (`board_member`) + tab Tesorería | Implementado | **Roadmap futuro — NO MVP** |
+| Mesa directiva (`board_member`) + tab Tesorería | ✅ Descongelado 2026-08-05 | **Incluido MVP v1** — tab visible + enlace perfil + web `/mesa/tesoreria` |
 | Partner Admin multi-coto (rol dedicado) | No existe | **Roadmap futuro — NO MVP** |
 | Catálogo editable de proveedores (servicio/paquetería) | Listas fijas en código | **Roadmap futuro — NO MVP** |
 | Portal web residente completo | No existe | **Roadmap futuro — NO MVP** |

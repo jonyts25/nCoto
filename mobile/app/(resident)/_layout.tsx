@@ -2,15 +2,21 @@ import { Tabs, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/src/features/auth/useAuth";
+import type { UserAppRole } from "@/src/features/visits/types";
 import {
   residentIsAwaitingApproval,
   residentNeedsOnboarding,
 } from "@/src/features/auth/onboardingRepo";
 
+function canAccessTreasury(role: UserAppRole | null): boolean {
+  return role === "board_member" || role === "admin" || role === "coto_admin";
+}
+
 export default function ResidentLayout() {
   const router = useRouter();
   const { userRole, profile, isLoading } = useAuth();
   const kickRef = useRef<string | null>(null);
+  const showTreasury = canAccessTreasury(userRole);
 
   useEffect(() => {
     if (isLoading || !profile || userRole !== "resident") return;
@@ -56,7 +62,7 @@ export default function ResidentLayout() {
       <Tabs.Screen
         name="treasury"
         options={{
-          href: null,
+          href: showTreasury ? undefined : null,
           title: "Tesorería",
           tabBarIcon: ({ color }) => <Ionicons name="stats-chart-outline" size={24} color={color} />,
         }}
