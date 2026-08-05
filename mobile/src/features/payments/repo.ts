@@ -30,6 +30,27 @@ function mapRow(row: Record<string, unknown>): PaymentSubmissionRow {
   };
 }
 
+export function parsePaymentAmount(text: string): { amount: number | null; error?: string } {
+  const trimmed = text.trim();
+  if (!trimmed) return { amount: null };
+  const n = Number(trimmed.replace(",", "."));
+  if (Number.isNaN(n)) return { amount: null, error: "Introduce un número válido." };
+  if (n <= 0) return { amount: null, error: "El monto debe ser mayor a cero." };
+  return { amount: Math.round(n * 100) / 100 };
+}
+
+export function validatePaymentAmountForUpload(
+  amountText: string,
+  requireAmount: boolean
+): { amount: number | null; error?: string } {
+  const parsed = parsePaymentAmount(amountText);
+  if (parsed.error) return parsed;
+  if (requireAmount && parsed.amount == null) {
+    return { amount: null, error: "Indica el monto pagado antes de subir el comprobante." };
+  }
+  return parsed;
+}
+
 export async function listMyPaymentSubmissions(): Promise<PaymentSubmissionRow[]> {
   const { data, error } = await supabase
     .from("payment_submissions")
@@ -51,6 +72,10 @@ export async function uploadPaymentProofAndCreateSubmission(input: {
   mimeType: string | undefined;
   amount?: number | null;
 }): Promise<PaymentSubmissionRow> {
+  if (input.amount != null && (Number.isNaN(input.amount) || input.amount <= 0)) {
+    throw new Error("El monto debe ser mayor a cero.");
+  }
+
   const ext =
     input.mimeType?.includes("png") ? "png" : input.mimeType?.includes("webp") ? "webp" : "jpg";
   const objectPath = `${input.userId}/${crypto.randomUUID()}.${ext}`;

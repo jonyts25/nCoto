@@ -37,7 +37,6 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="pending_payments"
         options={{
-          href: null,
           title: 'Pagos',
           tabBarIcon: ({ color }) => <Ionicons name="cash-outline" size={24} color={color} />,
         }}
