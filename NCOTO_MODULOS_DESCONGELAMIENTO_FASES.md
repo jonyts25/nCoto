@@ -32,7 +32,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | 2026-08-05 | Comprobantes: Fase 1 (RLS Storage) + Fase 2 (vendible) mergeados |
 | 2026-08-05 | Mesa directiva + Tesorería: Fase 1 (investigación) + Fase 2 (cableado) mergeados |
 | 2026-08-05 | Scope sync: `NCOTO_MVP_SCOPE.md` alineado con descongelamiento PR #4/#5 |
-| 2026-08-05 | Avisos: Fase 1 (políticas UPDATE/DELETE + diagnóstico push) |
+| 2026-08-05 | Avisos Fase 1: migración `20260805130000` aplicada en Supabase remoto |
 
 ---
 
@@ -166,8 +166,11 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | Trigger `updated_at` en UPDATE | ✅ | `trg_announcements_updated_at` |
 | GRANT UPDATE, DELETE a `authenticated` | ✅ | |
 | Migración versionada | ✅ | `supabase/migrations/20260805130000_announcements_update_delete_policies.sql` |
+| Aplicada en Supabase remoto (SQL Editor) | ✅ | Confirmado 2026-08-05 |
 | Diagnóstico push compartido | ✅ | Ver [§ Push compartido](#push-compartido-comprobantes--avisos) |
 | UI (muro, CRUD, selector audiencia) | ⏸ | Fase 2 — prompt posterior |
+
+**Criterio de cierre Fase 1:** publisher puede editar/archivar su aviso; admin/coto_admin puede editar/archivar cualquier aviso del coto; otro coto no puede modificar filas ajenas.
 
 **PR:** #7 — `cursor/scope-sync-announcements-f1-85cd`
 
