@@ -16,7 +16,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | Auditoría 4 módulos congelados | ✅ Hecho | — | Solo diagnóstico | [#3](https://github.com/jonyts25/ncoto/pull/3) |
 | Comprobantes de pago + Storage | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#4](https://github.com/jonyts25/ncoto/pull/4) |
 | Mesa directiva + Tesorería | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#5](https://github.com/jonyts25/ncoto/pull/5) |
-| Avisos / announcements | ✅ Hecho | ⏸ Pendiente | Congelado | — (PR pendiente) |
+| Avisos / announcements | ✅ Hecho | ⏸ Pendiente | Congelado | [#7](https://github.com/jonyts25/nCoto/pull/7) |
 | Finanzas avanzadas | ⏸ Pendiente | ⏸ Pendiente | Congelado | — |
 
 | — | Push comprobantes + avisos: config BD con placeholders — **pendiente usuario** (infra compartida) |
@@ -169,7 +169,7 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 | Diagnóstico push compartido | ✅ | Ver [§ Push compartido](#push-compartido-comprobantes--avisos) |
 | UI (muro, CRUD, selector audiencia) | ⏸ | Fase 2 — prompt posterior |
 
-**Criterio de cierre Fase 1:** publisher puede editar/archivar su aviso; admin/coto_admin puede editar/archivar cualquier aviso del coto; otro coto no puede modificar filas ajenas.
+**PR:** #7 — `cursor/scope-sync-announcements-f1-85cd`
 
 ### Fase 2 — Vendible en producto (pendiente)
 
