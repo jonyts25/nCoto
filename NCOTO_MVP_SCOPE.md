@@ -4,7 +4,8 @@
 **Fecha de congelamiento:** 2026-06-01  
 **Descongelamiento parcial (comprobantes de pago):** 2026-08-05  
 **Descongelamiento parcial (mesa directiva + tesorería):** 2026-08-05  
-**Última modificación:** 2026-08-05 — sincronizado con `NCOTO_MODULOS_DESCONGELAMIENTO_FASES.md` (PR #4, #5).  
+**Descongelamiento parcial (avisos / announcements):** 2026-08-05  
+**Última modificación:** 2026-08-05 — Avisos Fase 2 (UI + scope); PR #4–#5 comprobantes/tesorería.  
 **Regla:** Nada entra al MVP v1 sin aprobación explícita de producto. El código puede existir; lo que no está aquí **no se promete ni se demo como producto**.
 
 Documentos relacionados: `NCOTO_REPO_ALIGNMENT_REVIEW.md`, `NCOTO_MODULOS_DESCONGELAMIENTO_FASES.md`, `NCOTO_ROADMAP.md`, `NCOTO_DEMO_FLOW.md`, `NCOTO_TECH_STABILIZATION.md`, `NCOTO_POSITIONING.md`, `MVP_VERIFICATION_REPORT.md`.
@@ -56,12 +57,14 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Perfil / cuenta básica | ✅ | Nombre, casa, coto |
 | Subir comprobantes de pago | ✅ | Descongelado 2026-08-05 — tab Pagos; monto obligatorio si `cotos.require_payment_amount` (default true). **Push al aprobar/rechazar: ⏸ pendiente ops** (`ncoto_internal.push_edge_config`) — no prometer aún |
 | Tesorería (mesa directiva) | ✅ | Descongelado 2026-08-05 — rol `board_member`: tab Tesorería + enlace en perfil; web `/mesa/tesoreria` |
+| Muro de avisos del coto | ✅ | Descongelado 2026-08-05 — tab Avisos; audiencia por rol (`announcement_audience`). **Push al publicar: ⏸ pendiente ops** — no prometer aún |
 
 | Capacidad | MVP v1 |
 |-----------|--------|
 | Emergencia con alerta a caseta | ❌ Roadmap |
 | Push notifications (general) | ❌ Roadmap |
 | Push al aprobar/rechazar comprobante | ⏸ Pendiente ops | Infra lista (triggers + Edge Function); falta config real en BD — **no prometer a cliente hasta cerrar** |
+| Push al publicar aviso | ⏸ Pendiente ops | Misma infra que comprobantes; trigger INSERT ya existe — **no prometer en demo hasta config ops** |
 
 ### Guardia (caseta)
 
@@ -73,6 +76,7 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Edición de placas / nota al confirmar | ✅ | Web |
 | Escaneo por cámara (móvil) | ✅ | Secundario en demo; web es más estable |
 | Bitácora de visitas usadas/activas | ✅ | Móvil `(security)/logs` — soporte, no protagonista |
+| Muro de avisos (caseta) | ✅ | Descongelado 2026-08-05 — tab Avisos en `(security)`; audiencias `all` / `guards`. **Push: ⏸ pendiente ops** |
 | Chat / proxy WhatsApp | ❌ Roadmap | Código parcial; no prometer |
 
 **Principio MVP:** el guardia **no necesita** el teléfono personal del residente para autorizar el acceso en el flujo demo.
@@ -89,7 +93,7 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Validación de comprobantes de pago | ✅ | Descongelado 2026-08-05 — tab Pagos admin + web `/admin/dashboard`; historial y export CSV. **Push al residente al aprobar/rechazar: ⏸ pendiente ops** — no prometer aún |
 | Tesorería del coto (lectura/egresos) | ✅ | Descongelado 2026-08-05 — RLS `coto_finances`; web `/mesa/tesoreria` (admin/coto_admin/board_member) |
 | Gestión masiva ERP (cobranza, contabilidad) | ❌ | Fuera de v1 |
-| Publicación de avisos / alertas | ❌ Roadmap | Existe en código; no protagonista v1 |
+| Publicación de avisos / alertas | ✅ | Descongelado 2026-08-05 — tab Avisos admin; CRUD + selector audiencia (enum por rol). **Push: ⏸ pendiente ops** |
 | Reportes avanzados / analytics | ❌ Roadmap | |
 
 ### Plataforma (transversal MVP v1)
@@ -118,7 +122,6 @@ Lista explícita — **congeladas temporalmente** (aunque haya código en el rep
 | Automatizaciones complejas (cron paquetería EOD, etc.) | Bot | **Roadmap futuro — NO MVP** |
 | IA | No existe | **Roadmap futuro — NO MVP** |
 | Finanzas avanzadas (reconciliación, ledger por unidad, categorías, export) | Implementado parcial | **Roadmap futuro — NO MVP** |
-| Avisos / announcements con audiencias | Implementado parcial | **Roadmap futuro — NO MVP** |
 | Partner Admin multi-coto (rol dedicado) | No existe | **Roadmap futuro — NO MVP** |
 | Catálogo editable de proveedores (servicio/paquetería) | Listas fijas en código | **Roadmap futuro — NO MVP** |
 | Portal web residente completo | No existe | **Roadmap futuro — NO MVP** |
@@ -168,13 +171,12 @@ El MVP v1 se considera **terminado para comercialización piloto** cuando se cum
 
 ### D. Explícitamente NO requerido para “MVP terminado”
 
-- Push funcionando end-to-end (incl. notificación al aprobar/rechazar comprobante).
+- Push funcionando end-to-end (comprobantes y avisos).
 - Bot WhatsApp en producción.
-- Avisos / announcements en producto.
 - Emergencia backend.
 - CI/CD o cobertura E2E automatizada.
 
-**Nota:** comprobantes de pago y tesorería básica **sí** están en scope desde 2026-08-05; la única pieza no prometida dentro de comprobantes es el push de resultado (config ops pendiente).
+**Nota:** comprobantes, tesorería básica y **avisos (muro + CRUD)** están en scope desde 2026-08-05; push de comprobante y aviso sigue ⏸ pendiente ops (config `push_edge_config`).
 
 ---
 
@@ -193,4 +195,4 @@ El MVP v1 se considera **terminado para comercialización piloto** cuando se cum
 
 *Documento maestro de alcance. Cualquier cambio de scope requiere actualizar este archivo, `NCOTO_MODULOS_DESCONGELAMIENTO_FASES.md` y `NCOTO_ROADMAP.md`.*
 
-*Sincronización 2026-08-05: Comprobantes y Mesa/Tesorería movidos a “Qué incluye”; push de comprobante documentado como pendiente ops, no como roadmap.*
+*Sincronización 2026-08-05: Avisos descongelados (Fase 2 UI); push documentado como pendiente ops.*

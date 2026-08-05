@@ -29,9 +29,8 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="announcements"
         options={{
-          href: null,
-          title: 'Alertas',
-          tabBarIcon: ({ color }) => <Ionicons name="warning" size={24} color={color} />,
+          title: 'Avisos',
+          tabBarIcon: ({ color }) => <Ionicons name="megaphone-outline" size={24} color={color} />,
         }}
       />
       <Tabs.Screen

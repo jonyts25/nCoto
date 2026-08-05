@@ -73,6 +73,13 @@ export default function SecurityLayout() {
         }}
       />
       <Tabs.Screen
+        name="announcements"
+        options={{
+          title: "Avisos",
+          tabBarIcon: ({ color }) => <Ionicons name="megaphone-outline" size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="logs"
         options={{
           title: "Bitácora",

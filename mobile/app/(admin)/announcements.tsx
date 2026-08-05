@@ -10,6 +10,9 @@ import {
   Pressable,
   KeyboardAvoidingView,
   Platform,
+  Modal,
+  ScrollView,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -21,46 +24,31 @@ import { SuperCotoSelector } from "@/src/features/profiles/SuperCotoSelector";
 import { Button } from "@/src/components/Button";
 import { colors } from "@/src/theme/colors";
 import {
-  fetchAlertsForCoto,
-  insertCotoAlert,
-  priorityFromRow,
-  type AlertPriority,
-  type CotoAlertRow,
-} from "@/src/features/admin/announcementsRepo";
+  archiveAnnouncement,
+  announcementEditorialStatus,
+  deleteAnnouncement,
+  editorialStatusLabel,
+  fetchEditorialAnnouncements,
+  insertAnnouncement,
+  updateAnnouncement,
+  type AnnouncementAudience,
+  type AnnouncementCategory,
+  type AnnouncementRow,
+} from "@/src/features/announcements/repo";
+import {
+  AUDIENCE_OPTIONS,
+  CATEGORY_OPTIONS,
+  audienceLabel,
+  categoryLabel,
+} from "@/src/features/announcements/constants";
 
-const PRIORITIES: { key: AlertPriority; label: string; hint: string }[] = [
-  { key: "urgent", label: "Urgente", hint: "Push a todo el coto" },
-  { key: "maintenance", label: "Mantenimiento", hint: "Aviso operativo" },
-  { key: "general", label: "General", hint: "Residentes" },
+type ListFilter = "all" | "active" | "archived";
+
+const FILTERS: { key: ListFilter; label: string }[] = [
+  { key: "active", label: "Activos" },
+  { key: "archived", label: "Archivados" },
+  { key: "all", label: "Todos" },
 ];
-
-type PriorityStyle = { border: string; bg: string; badge: string; label: string };
-
-function priorityStyles(p: AlertPriority): PriorityStyle {
-  switch (p) {
-    case "urgent":
-      return {
-        border: colors.danger,
-        bg: "#FFEBEE",
-        badge: colors.danger,
-        label: "URGENTE",
-      };
-    case "maintenance":
-      return {
-        border: "#F9A825",
-        bg: "#FFF8E1",
-        badge: "#F9A825",
-        label: "MANTENIMIENTO",
-      };
-    default:
-      return {
-        border: colors.primary,
-        bg: "#E3F2FD",
-        badge: colors.primary,
-        label: "GENERAL",
-      };
-  }
-}
 
 function formatWhen(iso: string): string {
   try {
@@ -73,26 +61,44 @@ function formatWhen(iso: string): string {
   }
 }
 
+function statusColor(status: ReturnType<typeof announcementEditorialStatus>): string {
+  switch (status) {
+    case "archived":
+      return colors.textMuted;
+    case "scheduled":
+      return "#F9A825";
+    default:
+      return colors.success;
+  }
+}
+
 export default function AdminAlertsScreen() {
   const router = useRouter();
   const { session, userRole, isLoading: authLoading } = useAuth();
   const { effectiveCotoId, scopeVersion } = useCotoScope();
   const kickRef = useRef<string | null>(null);
 
-  const [alerts, setAlerts] = useState<CotoAlertRow[]>([]);
+  const [alerts, setAlerts] = useState<AnnouncementRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<ListFilter>("active");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [priority, setPriority] = useState<AlertPriority>("urgent");
+  const [category, setCategory] = useState<AnnouncementCategory>("general");
+  const [audience, setAudience] = useState<AnnouncementAudience>("residents");
+  const [pinned, setPinned] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState<AnnouncementRow | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editCategory, setEditCategory] = useState<AnnouncementCategory>("general");
+  const [editAudience, setEditAudience] = useState<AnnouncementAudience>("residents");
+  const [editPinned, setEditPinned] = useState(false);
+  const [editBusy, setEditBusy] = useState(false);
+
   const canView = userRole === "admin" || userRole === "coto_admin";
-  /** RLS `announcements_insert_publishers`: admin, coto_admin, guard, board_member. */
-  const canPublish =
-    userRole === "admin" ||
-    userRole === "coto_admin" ||
-    userRole === "guard" ||
-    userRole === "board_member";
+  const uid = session?.user?.id;
 
   const load = useCallback(async () => {
     if (!effectiveCotoId || !canView) {
@@ -102,7 +108,7 @@ export default function AdminAlertsScreen() {
     }
     setLoading(true);
     try {
-      setAlerts(await fetchAlertsForCoto(effectiveCotoId));
+      setAlerts(await fetchEditorialAnnouncements(effectiveCotoId));
     } finally {
       setLoading(false);
     }
@@ -123,105 +129,189 @@ export default function AdminAlertsScreen() {
     router.replace("/");
   }, [authLoading, canView, userRole, router]);
 
-  const onSubmit = useCallback(async () => {
-    if (!canPublish) {
-      Alert.alert(
-        "Sin permiso para emitir",
-        "Tu rol no puede publicar alertas en este coto. Contacta al administrador.",
-      );
-      return;
-    }
-    if (!effectiveCotoId || !session?.user?.id) {
-      Alert.alert("Coto no seleccionado", "Elige el fraccionamiento activo antes de emitir una alerta.");
-      return;
-    }
+  const filteredAlerts = useMemo(() => {
+    return alerts.filter((row) => {
+      const st = announcementEditorialStatus(row);
+      if (filter === "active") return st === "active" || st === "scheduled";
+      if (filter === "archived") return st === "archived";
+      return true;
+    });
+  }, [alerts, filter]);
 
+  const canMutateRow = useCallback(
+    (row: AnnouncementRow) => {
+      if (!uid) return false;
+      if (userRole === "admin" || userRole === "coto_admin") return true;
+      return row.created_by === uid;
+    },
+    [uid, userRole],
+  );
+
+  const onSubmit = useCallback(async () => {
+    if (!effectiveCotoId || !uid) {
+      Alert.alert("Coto no seleccionado", "Elige el fraccionamiento activo antes de publicar.");
+      return;
+    }
     const trimmedTitle = title.trim();
     const trimmedBody = body.trim();
     if (!trimmedTitle || !trimmedBody) {
-      Alert.alert("Campos incompletos", "Indica título y mensaje de la alerta.");
+      Alert.alert("Campos incompletos", "Indica título y mensaje.");
       return;
     }
 
-    const confirmPush =
-      priority === "urgent"
-        ? "Se enviará una notificación push a todos los usuarios del coto con token registrado."
-        : priority === "maintenance"
-          ? "Se notificará a todo el coto (push) con prioridad de mantenimiento."
-          : "Se notificará a los residentes del coto (push).";
+    Alert.alert(
+      "Publicar aviso",
+      `Audiencia: ${audienceLabel(audience)}.\n\nEl trigger SQL disparará push si está configurado en Supabase.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Publicar",
+          onPress: () => {
+            void (async () => {
+              setSubmitting(true);
+              const res = await insertAnnouncement({
+                cotoId: effectiveCotoId,
+                title: trimmedTitle,
+                body: trimmedBody,
+                category,
+                audience,
+                pinned,
+                createdBy: uid,
+              });
+              setSubmitting(false);
+              if (res.error) {
+                Alert.alert("No se pudo publicar", res.error);
+                return;
+              }
+              setTitle("");
+              setBody("");
+              setCategory("general");
+              setAudience("residents");
+              setPinned(false);
+              if (res.data) setAlerts((prev) => [res.data!, ...prev]);
+              else void load();
+            })();
+          },
+        },
+      ],
+    );
+  }, [audience, body, category, effectiveCotoId, load, pinned, title, uid]);
 
-    Alert.alert("Emitir alerta", `${confirmPush}\n\n¿Continuar?`, [
+  const openEdit = (row: AnnouncementRow) => {
+    setEditing(row);
+    setEditTitle(row.title);
+    setEditBody(row.body);
+    setEditCategory(row.category);
+    setEditAudience(row.audience);
+    setEditPinned(row.pinned);
+    setEditOpen(true);
+  };
+
+  const onSaveEdit = async () => {
+    if (!editing) return;
+    setEditBusy(true);
+    const res = await updateAnnouncement(editing.id, {
+      title: editTitle,
+      body: editBody,
+      category: editCategory,
+      audience: editAudience,
+      pinned: editPinned,
+    });
+    setEditBusy(false);
+    if (res.error) {
+      Alert.alert("No se pudo guardar", res.error);
+      return;
+    }
+    setEditOpen(false);
+    setEditing(null);
+    if (res.data) {
+      setAlerts((prev) => prev.map((r) => (r.id === res.data!.id ? res.data! : r)));
+    } else void load();
+  };
+
+  const onArchive = (row: AnnouncementRow) => {
+    Alert.alert("Archivar aviso", "Dejará de mostrarse en el muro (ends_at = ahora).", [
       { text: "Cancelar", style: "cancel" },
       {
-        text: "Emitir",
-        style: priority === "urgent" ? "destructive" : "default",
+        text: "Archivar",
         onPress: () => {
           void (async () => {
-            setSubmitting(true);
-            const res = await insertCotoAlert({
-              cotoId: effectiveCotoId,
-              title: trimmedTitle,
-              body: trimmedBody,
-              priority,
-              createdBy: session.user.id,
-            });
-            setSubmitting(false);
-            if (res.error) {
-              Alert.alert("No se pudo emitir", res.error);
-              return;
-            }
-            setTitle("");
-            setBody("");
-            setPriority("urgent");
-            if (res.data) {
-              setAlerts((prev) => [res.data!, ...prev]);
-            } else {
-              void load();
-            }
-            Alert.alert(
-              "Alerta emitida",
-              "La alerta quedó registrada. Si push está configurado en Supabase, los dispositivos recibirán la notificación en segundos.",
-            );
+            const res = await archiveAnnouncement(row.id);
+            if (res.error) Alert.alert("Error", res.error);
+            else if (res.data) {
+              setAlerts((prev) => prev.map((r) => (r.id === res.data!.id ? res.data! : r)));
+            } else void load();
           })();
         },
       },
     ]);
-  }, [body, canPublish, effectiveCotoId, priority, session?.user?.id, title]);
+  };
+
+  const onDelete = (row: AnnouncementRow) => {
+    Alert.alert("Eliminar aviso", "Esta acción no se puede deshacer.", [
+      { text: "Cancelar", style: "cancel" },
+      {
+        text: "Eliminar",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            const res = await deleteAnnouncement(row.id);
+            if (res.error) Alert.alert("Error", res.error);
+            else setAlerts((prev) => prev.filter((r) => r.id !== row.id));
+          })();
+        },
+      },
+    ]);
+  };
 
   const listHeader = useMemo(
     () => (
       <View style={styles.formBlock}>
-        <Text style={styles.formTitle}>Nueva alerta</Text>
+        <Text style={styles.formTitle}>Nuevo aviso</Text>
         <Text style={styles.formHint}>
-          Al guardar se inserta en la base de datos y el trigger dispara push automático.
+          Segmentación por rol (enum `announcement_audience`). No hay torre/sección en BD.
         </Text>
 
-
-        <Text style={styles.label}>Prioridad</Text>
-        <View style={styles.priorityRow}>
-          {PRIORITIES.map((p) => {
-            const active = priority === p.key;
-            const ps = priorityStyles(p.key);
+        <Text style={styles.label}>Audiencia</Text>
+        <View style={styles.optionGrid}>
+          {AUDIENCE_OPTIONS.map((opt) => {
+            const active = audience === opt.value;
             return (
               <Pressable
-                key={p.key}
-                onPress={() => setPriority(p.key)}
-                style={[
-                  styles.priorityChip,
-                  {
-                    borderColor: ps.border,
-                    backgroundColor: active ? ps.bg : colors.surface,
-                  },
-                  active && styles.priorityChipActive,
-                ]}
+                key={opt.value}
+                onPress={() => setAudience(opt.value)}
+                style={[styles.optionChip, active && styles.optionChipActive]}
               >
-                <Text style={[styles.priorityChipLabel, active && { color: ps.border, fontWeight: "800" }]}>
-                  {p.label}
+                <Text style={[styles.optionChipLabel, active && styles.optionChipLabelActive]}>
+                  {opt.label}
                 </Text>
-                <Text style={styles.priorityChipHint}>{p.hint}</Text>
+                <Text style={styles.optionChipHint}>{opt.hint}</Text>
               </Pressable>
             );
           })}
+        </View>
+
+        <Text style={styles.label}>Categoría</Text>
+        <View style={styles.rowChips}>
+          {CATEGORY_OPTIONS.map((opt) => {
+            const active = category === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                onPress={() => setCategory(opt.value)}
+                style={[styles.smallChip, active && styles.smallChipActive]}
+              >
+                <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.switchRow}>
+          <Text style={styles.labelInline}>Fijar arriba del muro</Text>
+          <Switch value={pinned} onValueChange={setPinned} />
         </View>
 
         <Text style={styles.label}>Título</Text>
@@ -229,9 +319,9 @@ export default function AdminAlertsScreen() {
           style={styles.input}
           value={title}
           onChangeText={setTitle}
-          placeholder="Ej. Corte de agua programado"
+          placeholder="Ej. Corte de luz programado"
           placeholderTextColor={colors.textMuted}
-          editable={canPublish && !submitting}
+          editable={!submitting}
         />
 
         <Text style={styles.label}>Mensaje</Text>
@@ -239,28 +329,39 @@ export default function AdminAlertsScreen() {
           style={[styles.input, styles.inputMultiline]}
           value={body}
           onChangeText={setBody}
-          placeholder="Detalle breve para residentes y caseta…"
+          placeholder="Detalle para la audiencia seleccionada…"
           placeholderTextColor={colors.textMuted}
           multiline
           textAlignVertical="top"
-          editable={canPublish && !submitting}
+          editable={!submitting}
         />
 
         <Button
-          title={submitting ? "Emitiendo…" : "Emitir alerta"}
-          variant={priority === "urgent" ? "danger" : "primary"}
+          title={submitting ? "Publicando…" : "Publicar aviso"}
           loading={submitting}
-          disabled={!canPublish || submitting || !effectiveCotoId}
+          disabled={submitting || !effectiveCotoId}
           onPress={() => void onSubmit()}
         />
 
-        <Text style={styles.historyTitle}>Alertas vigentes</Text>
-        <Text style={styles.historyHint}>
-          Listado según políticas del coto activo ({effectiveCotoId ? "conectado" : "sin coto"}).
-        </Text>
+        <Text style={styles.historyTitle}>Avisos publicados</Text>
+        <View style={styles.filterRow}>
+          {FILTERS.map((f) => (
+            <Pressable
+              key={f.key}
+              onPress={() => setFilter(f.key)}
+              style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+            >
+              <Text
+                style={[styles.filterChipText, filter === f.key && styles.filterChipTextActive]}
+              >
+                {f.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
     ),
-    [body, canPublish, effectiveCotoId, onSubmit, priority, submitting, title],
+    [audience, body, category, filter, onSubmit, pinned, submitting, title, effectiveCotoId],
   );
 
   if (!canView) {
@@ -276,7 +377,7 @@ export default function AdminAlertsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <ScreenHeader title="Alertas del Coto" />
+      <ScreenHeader title="Avisos del Coto" />
       <SuperCotoSelector />
       <KeyboardAvoidingView
         style={styles.flex}
@@ -287,30 +388,49 @@ export default function AdminAlertsScreen() {
           <ActivityIndicator size="large" color={colors.success} style={{ marginTop: 24 }} />
         ) : (
           <FlatList
-            data={alerts}
+            data={filteredAlerts}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listPad}
             ListHeaderComponent={listHeader}
             ListEmptyComponent={
-              <Text style={styles.empty}>Aún no hay alertas vigentes en este coto.</Text>
+              <Text style={styles.empty}>No hay avisos en este filtro.</Text>
             }
             renderItem={({ item }) => {
-              const p = priorityFromRow(item);
-              const ps = priorityStyles(p);
+              const status = announcementEditorialStatus(item);
+              const mutable = canMutateRow(item);
               return (
-                <View style={[styles.alertCard, { borderColor: ps.border, backgroundColor: ps.bg }]}>
+                <View style={styles.alertCard}>
                   <View style={styles.alertCardTop}>
-                    <View style={[styles.alertBadge, { backgroundColor: ps.badge }]}>
-                      <Text style={styles.alertBadgeText}>{ps.label}</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: statusColor(status) }]}>
+                      <Text style={styles.statusBadgeText}>{editorialStatusLabel(status)}</Text>
                     </View>
                     <Text style={styles.alertTime}>{formatWhen(item.created_at)}</Text>
                   </View>
                   <Text style={styles.alertTitle}>{item.title}</Text>
                   <Text style={styles.alertBody}>{item.body}</Text>
-                  {item.pinned ? (
-                    <Text style={styles.alertMeta}>Fijada · audiencia: {item.audience}</Text>
+                  <Text style={styles.alertMeta}>
+                    {categoryLabel(item.category)} · {audienceLabel(item.audience)}
+                    {item.pinned ? " · Fijado" : ""}
+                  </Text>
+                  {mutable ? (
+                    <View style={styles.actions}>
+                      <Pressable style={styles.actionBtn} onPress={() => openEdit(item)}>
+                        <Ionicons name="create-outline" size={18} color={colors.primary} />
+                        <Text style={styles.actionText}>Editar</Text>
+                      </Pressable>
+                      {status !== "archived" ? (
+                        <Pressable style={styles.actionBtn} onPress={() => onArchive(item)}>
+                          <Ionicons name="archive-outline" size={18} color={colors.textMuted} />
+                          <Text style={styles.actionText}>Archivar</Text>
+                        </Pressable>
+                      ) : null}
+                      <Pressable style={styles.actionBtn} onPress={() => onDelete(item)}>
+                        <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                        <Text style={[styles.actionText, { color: colors.danger }]}>Eliminar</Text>
+                      </Pressable>
+                    </View>
                   ) : (
-                    <Text style={styles.alertMeta}>Audiencia: {item.audience}</Text>
+                    <Text style={styles.readOnlyHint}>Solo lectura (otro autor)</Text>
                   )}
                 </View>
               );
@@ -318,6 +438,73 @@ export default function AdminAlertsScreen() {
           />
         )}
       </KeyboardAvoidingView>
+
+      <Modal visible={editOpen} animationType="slide" onRequestClose={() => setEditOpen(false)}>
+        <SafeAreaView style={styles.modalSafe}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Editar aviso</Text>
+            <Pressable onPress={() => setEditOpen(false)}>
+              <Ionicons name="close" size={28} color={colors.text} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.modalBody}>
+            <Text style={styles.label}>Audiencia</Text>
+            <View style={styles.optionGrid}>
+              {AUDIENCE_OPTIONS.map((opt) => {
+                const active = editAudience === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setEditAudience(opt.value)}
+                    style={[styles.optionChip, active && styles.optionChipActive]}
+                  >
+                    <Text style={[styles.optionChipLabel, active && styles.optionChipLabelActive]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.label}>Categoría</Text>
+            <View style={styles.rowChips}>
+              {CATEGORY_OPTIONS.map((opt) => {
+                const active = editCategory === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setEditCategory(opt.value)}
+                    style={[styles.smallChip, active && styles.smallChipActive]}
+                  >
+                    <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.switchRow}>
+              <Text style={styles.labelInline}>Fijado</Text>
+              <Switch value={editPinned} onValueChange={setEditPinned} />
+            </View>
+            <Text style={styles.label}>Título</Text>
+            <TextInput style={styles.input} value={editTitle} onChangeText={setEditTitle} />
+            <Text style={styles.label}>Mensaje</Text>
+            <TextInput
+              style={[styles.input, styles.inputMultiline]}
+              value={editBody}
+              onChangeText={setEditBody}
+              multiline
+              textAlignVertical="top"
+            />
+            <Button
+              title={editBusy ? "Guardando…" : "Guardar cambios"}
+              loading={editBusy}
+              disabled={editBusy}
+              onPress={() => void onSaveEdit()}
+            />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -329,30 +516,37 @@ const styles = StyleSheet.create({
   formBlock: { paddingTop: 8, paddingBottom: 12 },
   formTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
   formHint: { fontSize: 13, color: colors.textMuted, marginTop: 4, marginBottom: 12, lineHeight: 18 },
-  warnBox: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "flex-start",
-    backgroundColor: "#FEF3C7",
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#FCD34D",
-  },
-  warnText: { flex: 1, fontSize: 13, color: "#92400E", lineHeight: 18 },
   label: { fontSize: 13, fontWeight: "700", color: colors.textMuted, marginBottom: 6, marginTop: 8 },
-  priorityRow: { flexDirection: "row", gap: 8, marginBottom: 4 },
-  priorityChip: {
-    flex: 1,
-    borderWidth: 2,
+  labelInline: { fontSize: 14, fontWeight: "600", color: colors.text },
+  optionGrid: { gap: 8, marginBottom: 4 },
+  optionChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 10,
-    minHeight: 64,
+    backgroundColor: colors.surface,
   },
-  priorityChipActive: { borderWidth: 3 },
-  priorityChipLabel: { fontSize: 13, fontWeight: "600", color: colors.text },
-  priorityChipHint: { fontSize: 10, color: colors.textMuted, marginTop: 4 },
+  optionChipActive: { borderColor: colors.primary, backgroundColor: "#E3F2FD" },
+  optionChipLabel: { fontSize: 14, fontWeight: "600", color: colors.text },
+  optionChipLabelActive: { color: colors.primary, fontWeight: "800" },
+  optionChipHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  rowChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  smallChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  smallChipActive: { borderColor: colors.primary, backgroundColor: "#E3F2FD" },
+  smallChipText: { fontSize: 13, color: colors.text },
+  smallChipTextActive: { color: colors.primary, fontWeight: "700" },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginVertical: 8,
+  },
   input: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -366,11 +560,23 @@ const styles = StyleSheet.create({
   },
   inputMultiline: { minHeight: 96, paddingTop: 12 },
   historyTitle: { fontSize: 17, fontWeight: "800", color: colors.text, marginTop: 20 },
-  historyHint: { fontSize: 12, color: colors.textMuted, marginTop: 4, marginBottom: 8 },
+  filterRow: { flexDirection: "row", gap: 8, marginTop: 8, marginBottom: 8 },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterChipActive: { backgroundColor: colors.success, borderColor: colors.success },
+  filterChipText: { fontSize: 13, color: colors.text },
+  filterChipTextActive: { color: "#fff", fontWeight: "700" },
   empty: { fontSize: 15, color: colors.textMuted, textAlign: "center", marginTop: 16 },
   alertCard: {
     borderRadius: 14,
-    borderWidth: 2,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 14,
     marginBottom: 12,
   },
@@ -380,12 +586,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 8,
   },
-  alertBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  alertBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   alertTime: { fontSize: 11, color: colors.textMuted },
   alertTitle: { fontSize: 16, fontWeight: "800", color: colors.text, marginBottom: 6 },
   alertBody: { fontSize: 14, color: colors.text, lineHeight: 20 },
   alertMeta: { fontSize: 11, color: colors.textMuted, marginTop: 8 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 },
+  actionBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+  actionText: { fontSize: 13, fontWeight: "600", color: colors.primary },
+  readOnlyHint: { fontSize: 12, color: colors.textMuted, marginTop: 10, fontStyle: "italic" },
   kickWrap: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
   kickText: { marginTop: 12, fontSize: 15, color: colors.textMuted },
+  modalSafe: { flex: 1, backgroundColor: colors.background },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
+  modalBody: { padding: 16, paddingBottom: 40 },
 });
