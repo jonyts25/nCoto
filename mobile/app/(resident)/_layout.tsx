@@ -49,7 +49,6 @@ export default function ResidentLayout() {
       <Tabs.Screen
         name="payments"
         options={{
-          href: null,
           title: "Pagos",
           tabBarIcon: ({ color }) => <Ionicons name="receipt-outline" size={24} color={color} />,
         }}

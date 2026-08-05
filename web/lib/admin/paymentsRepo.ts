@@ -28,23 +28,52 @@ function mapRow(row: Record<string, unknown>): PaymentSubmissionRow {
 
 const BUCKET = "payment-proofs";
 
-export async function fetchPendingPaymentSubmissions(
+export type PaymentListFilter = "pending" | "approved" | "rejected" | "history";
+
+export async function fetchPaymentSubmissions(
   supabase: SupabaseClient,
-  propertyIds: string[]
+  propertyIds: string[],
+  filter: PaymentListFilter,
+  options?: { fromDate?: string; toDate?: string }
 ): Promise<PaymentSubmissionRow[]> {
   if (!propertyIds.length) return [];
-  const { data, error } = await supabase
+
+  let q = supabase
     .from("payment_submissions")
     .select("id, property_id, created_by, image_url, amount, status, admin_notes, created_at")
-    .in("property_id", propertyIds)
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
+    .in("property_id", propertyIds);
+
+  if (filter === "pending") {
+    q = q.eq("status", "pending");
+  } else if (filter === "approved") {
+    q = q.eq("status", "approved");
+  } else if (filter === "rejected") {
+    q = q.eq("status", "rejected");
+  } else {
+    q = q.in("status", ["approved", "rejected"]);
+  }
+
+  if (options?.fromDate) {
+    q = q.gte("created_at", options.fromDate);
+  }
+  if (options?.toDate) {
+    q = q.lte("created_at", options.toDate);
+  }
+
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(500);
 
   if (error) {
     console.error("[admin payments]", error);
     return [];
   }
   return (data ?? []).map((r) => mapRow(r as Record<string, unknown>));
+}
+
+export async function fetchPendingPaymentSubmissions(
+  supabase: SupabaseClient,
+  propertyIds: string[]
+): Promise<PaymentSubmissionRow[]> {
+  return fetchPaymentSubmissions(supabase, propertyIds, "pending");
 }
 
 export async function createSignedProofUrl(

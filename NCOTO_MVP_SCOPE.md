@@ -2,6 +2,7 @@
 
 **Estado:** CONGELADO — fase de cierre MVP.  
 **Fecha de congelamiento:** 2026-06-01  
+**Descongelamiento parcial (comprobantes de pago):** 2026-08-05  
 **Regla:** Nada entra al MVP v1 sin aprobación explícita de producto. El código puede existir; lo que no está aquí **no se promete ni se demo como producto**.
 
 Documentos relacionados: `NCOTO_ROADMAP.md`, `NCOTO_DEMO_FLOW.md`, `NCOTO_TECH_STABILIZATION.md`, `NCOTO_POSITIONING.md`, `MVP_VERIFICATION_REPORT.md`.
@@ -51,13 +52,13 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Ver estado de mora en “Mi casa” | ✅ | Lectura; Realtime si está publicado |
 | Registro + solicitud de acceso | ✅ opcional piloto | Onboarding → espera → admin aprueba |
 | Perfil / cuenta básica | ✅ | Nombre, casa, coto |
+| Subir comprobantes de pago | ✅ | Tab Pagos; monto obligatorio si `cotos.require_payment_amount` (default true) |
 
 | Capacidad | MVP v1 |
 |-----------|--------|
-| Subir comprobantes de pago | ❌ Roadmap — ver abajo |
 | Tesorería (mesa directiva) | ❌ Roadmap |
 | Emergencia con alerta a caseta | ❌ Roadmap |
-| Push notifications | ❌ Roadmap |
+| Push notifications (general) | ❌ Roadmap — push de resultado de comprobante incluido vía Edge Function |
 
 ### Guardia (caseta)
 
@@ -82,8 +83,8 @@ Solo capacidades que **deben demostrarse y sostenerse** en piloto comercial.
 | Directorio: aprobar / rechazar vecinos | ✅ opcional piloto | Si el coto usa auto-registro |
 | Alta de usuarios (guardia, residente) | ✅ opcional | Edge Function `admin-create-user` (desplegada) |
 | Selector de coto (superadmin) | ✅ | Solo si el partner opera varios cotos |
+| Validación de comprobantes de pago | ✅ | Tab Pagos admin + web `/admin/dashboard`; historial y export CSV |
 | Gestión masiva ERP (cobranza, contabilidad) | ❌ | Fuera de v1 |
-| Validación de comprobantes de pago | ❌ Roadmap | Existe en código; congelado comercialmente |
 | Publicación de avisos / alertas | ❌ Roadmap | Existe en código; no protagonista v1 |
 | Reportes avanzados / analytics | ❌ Roadmap | |
 
@@ -113,7 +114,7 @@ Lista explícita — **congeladas temporalmente** (aunque haya código en el rep
 | Automatizaciones complejas (cron paquetería EOD, etc.) | Bot | **Roadmap futuro — NO MVP** |
 | IA | No existe | **Roadmap futuro — NO MVP** |
 | Finanzas avanzadas (tesorería, reconciliación, ingreso automático por pago) | Implementado parcial | **Roadmap futuro — NO MVP** |
-| Comprobantes de pago + Storage | Implementado | **Roadmap futuro — NO MVP** |
+| Comprobantes de pago + Storage | ✅ Descongelado 2026-08-05 | **Incluido MVP v1** — ver tablas arriba |
 | Avisos / announcements con audiencias | Implementado | **Roadmap futuro — NO MVP** |
 | Mesa directiva (`board_member`) + tab Tesorería | Implementado | **Roadmap futuro — NO MVP** |
 | Partner Admin multi-coto (rol dedicado) | No existe | **Roadmap futuro — NO MVP** |

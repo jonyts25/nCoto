@@ -8,8 +8,8 @@ import {
   Modal,
   Pressable,
   TextInput,
-  Alert,
   ScrollView,
+  Share,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -21,13 +21,35 @@ import { useCotoScope } from "@/src/context/CotoScopeContext";
 import { colors } from "@/src/theme/colors";
 import {
   approvePaymentSubmission,
+  buildPaymentSubmissionsCsv,
   createSignedProofUrl,
-  fetchPendingPaymentSubmissions,
+  fetchPaymentSubmissions,
   rejectPaymentSubmission,
+  type PaymentListFilter,
   type PaymentSubmissionRow,
 } from "@/src/features/admin/paymentsRepo";
 import { fetchPropertiesForCoto, type AdminPropertyRow } from "@/src/features/admin/propertiesRepo";
 import { formatHouseLabel } from "@/src/features/properties/formatHouseLabel";
+
+const FILTERS: { key: PaymentListFilter; label: string }[] = [
+  { key: "pending", label: "Pendientes" },
+  { key: "approved", label: "Aprobados" },
+  { key: "rejected", label: "Rechazados" },
+  { key: "history", label: "Historial" },
+];
+
+function statusLabel(s: PaymentSubmissionRow["status"]): string {
+  switch (s) {
+    case "pending":
+      return "Pendiente";
+    case "approved":
+      return "Aprobado";
+    case "rejected":
+      return "Rechazado";
+    default:
+      return s;
+  }
+}
 
 export default function AdminPendingPaymentsScreen() {
   const router = useRouter();
@@ -35,6 +57,7 @@ export default function AdminPendingPaymentsScreen() {
   const { effectiveCotoId, scopeVersion } = useCotoScope();
   const kickRef = useRef<string | null>(null);
   const [properties, setProperties] = useState<AdminPropertyRow[]>([]);
+  const [filter, setFilter] = useState<PaymentListFilter>("pending");
   const [rows, setRows] = useState<PaymentSubmissionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<PaymentSubmissionRow | null>(null);
@@ -65,7 +88,7 @@ export default function AdminPendingPaymentsScreen() {
     setProperties(await fetchPropertiesForCoto(effectiveCotoId));
   }, [effectiveCotoId, canView, scopeVersion]);
 
-  const loadPending = useCallback(async () => {
+  const loadRows = useCallback(async () => {
     if (!propertyIds.length) {
       setRows([]);
       setLoading(false);
@@ -73,19 +96,19 @@ export default function AdminPendingPaymentsScreen() {
     }
     setLoading(true);
     try {
-      setRows(await fetchPendingPaymentSubmissions(propertyIds));
+      setRows(await fetchPaymentSubmissions(propertyIds, filter));
     } finally {
       setLoading(false);
     }
-  }, [propertyIds]);
+  }, [propertyIds, filter]);
 
   useEffect(() => {
     void loadProps();
   }, [loadProps]);
 
   useEffect(() => {
-    void loadPending();
-  }, [loadPending]);
+    void loadRows();
+  }, [loadRows]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -134,7 +157,7 @@ export default function AdminPendingPaymentsScreen() {
     }
     closeModal();
     await loadProps();
-    await loadPending();
+    await loadRows();
   };
 
   const onReject = async () => {
@@ -153,7 +176,25 @@ export default function AdminPendingPaymentsScreen() {
       return;
     }
     closeModal();
-    await loadPending();
+    await loadRows();
+  };
+
+  const onExport = async () => {
+    if (!rows.length) {
+      setLocalError("No hay comprobantes en este filtro para exportar.");
+      return;
+    }
+    const houseMap = new Map<string, string>();
+    for (const [id, p] of propertyLookup) {
+      houseMap.set(id, formatHouseLabel(p.house_number));
+    }
+    const csv = buildPaymentSubmissionsCsv(rows, houseMap);
+    try {
+      await Share.share({ message: csv, title: `comprobantes-${filter}.csv` });
+      setLocalError(null);
+    } catch {
+      setLocalError("No se pudo compartir el export.");
+    }
   };
 
   if (!canView) {
@@ -167,9 +208,30 @@ export default function AdminPendingPaymentsScreen() {
     );
   }
 
+  const isPendingView = selected?.status === "pending";
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <ScreenHeader title="Pagos pendientes" />
+      <ScreenHeader title="Comprobantes de pago" />
+
+      <View style={styles.filterRow}>
+        {FILTERS.map((f) => (
+          <Pressable
+            key={f.key}
+            onPress={() => setFilter(f.key)}
+            style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+          >
+            <Text style={[styles.filterChipText, filter === f.key && styles.filterChipTextActive]}>{f.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Pressable style={styles.exportBtn} onPress={() => void onExport()}>
+        <Text style={styles.exportBtnText}>Exportar CSV (compartir)</Text>
+      </Pressable>
+
+      {localError && !selected ? <Text style={styles.listError}>{localError}</Text> : null}
+
       {loading && rows.length === 0 ? (
         <ActivityIndicator size="large" color={colors.success} style={{ marginTop: 24 }} />
       ) : (
@@ -181,7 +243,7 @@ export default function AdminPendingPaymentsScreen() {
             <Text style={styles.empty}>
               {propertyIds.length === 0
                 ? "No hay propiedades en este coto para revisar comprobantes."
-                : "No hay comprobantes pendientes."}
+                : "No hay comprobantes en este filtro."}
             </Text>
           }
           renderItem={({ item }) => {
@@ -199,12 +261,17 @@ export default function AdminPendingPaymentsScreen() {
                   setFullscreen(false);
                 }}
               >
-                <Text style={styles.rowTitle}>{houseLabel}</Text>
+                <Text style={styles.rowTitle}>
+                  {houseLabel} · {statusLabel(item.status)}
+                </Text>
                 <Text style={styles.rowSub}>
                   {new Date(item.created_at).toLocaleString("es-MX")}
                   {item.amount != null ? ` · Monto: ${item.amount}` : ""}
                 </Text>
-                <Text style={styles.rowHint}>Toca para revisar</Text>
+                {item.status === "rejected" && item.admin_notes ? (
+                  <Text style={styles.rowNote}>{item.admin_notes}</Text>
+                ) : null}
+                <Text style={styles.rowHint}>Toca para ver detalle</Text>
               </Pressable>
             );
           }}
@@ -216,14 +283,16 @@ export default function AdminPendingPaymentsScreen() {
           <Pressable style={styles.backdrop} onPress={() => !actionBusy && closeModal()} />
           <View style={styles.sheet}>
             <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={styles.sheetTitle}>Revisar comprobante</Text>
+              <Text style={styles.sheetTitle}>
+                {isPendingView ? "Revisar comprobante" : "Detalle del comprobante"}
+              </Text>
               {selected ? (
                 <Text style={styles.sheetSub}>
                   {(() => {
                     const hn = propertyLookup.get(selected.property_id)?.house_number;
                     return hn ? formatHouseLabel(hn) : "Casa: —";
                   })()}{" "}
-                  · {new Date(selected.created_at).toLocaleString("es-MX")}
+                  · {statusLabel(selected.status)} · {new Date(selected.created_at).toLocaleString("es-MX")}
                 </Text>
               ) : null}
 
@@ -241,20 +310,32 @@ export default function AdminPendingPaymentsScreen() {
               </Pressable>
               <Text style={styles.tapHint}>Toca la imagen para verla en pantalla completa</Text>
 
+              {selected?.status === "rejected" && selected.admin_notes ? (
+                <Text style={styles.err}>Nota: {selected.admin_notes}</Text>
+              ) : null}
+
               {localError ? <Text style={styles.err}>{localError}</Text> : null}
 
-              <Text style={styles.label}>Nota si rechazas (obligatoria)</Text>
-              <TextInput
-                style={styles.textarea}
-                multiline
-                value={rejectNote}
-                onChangeText={setRejectNote}
-                placeholder="Motivo del rechazo…"
-              />
+              {isPendingView ? (
+                <>
+                  <Text style={styles.label}>Nota si rechazas (obligatoria)</Text>
+                  <TextInput
+                    style={styles.textarea}
+                    multiline
+                    value={rejectNote}
+                    onChangeText={setRejectNote}
+                    placeholder="Motivo del rechazo…"
+                  />
+                </>
+              ) : null}
 
               <View style={styles.actions}>
-                <Button title="Aprobar" variant="primary" onPress={() => void onApprove()} loading={actionBusy} />
-                <Button title="Rechazar" variant="danger" onPress={() => void onReject()} loading={actionBusy} />
+                {isPendingView ? (
+                  <>
+                    <Button title="Aprobar" variant="primary" onPress={() => void onApprove()} loading={actionBusy} />
+                    <Button title="Rechazar" variant="danger" onPress={() => void onReject()} loading={actionBusy} />
+                  </>
+                ) : null}
                 <Button title="Cerrar" variant="outline" onPress={closeModal} disabled={actionBusy} />
               </View>
             </ScrollView>
@@ -276,6 +357,21 @@ export default function AdminPendingPaymentsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 8 },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterChipActive: { backgroundColor: colors.success, borderColor: colors.success },
+  filterChipText: { fontSize: 13, fontWeight: "600", color: colors.text },
+  filterChipTextActive: { color: "#fff" },
+  exportBtn: { marginHorizontal: 16, marginTop: 10, marginBottom: 4, alignSelf: "flex-start" },
+  exportBtnText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+  listError: { color: colors.danger, marginHorizontal: 16, marginTop: 8, fontSize: 14 },
   listPad: { padding: 16, paddingBottom: 40 },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: 32, fontSize: 15 },
   row: {
@@ -288,6 +384,7 @@ const styles = StyleSheet.create({
   },
   rowTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
   rowSub: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+  rowNote: { fontSize: 13, color: colors.danger, marginTop: 6 },
   rowHint: { fontSize: 13, color: colors.primary, marginTop: 8, fontWeight: "600" },
   modalRoot: { flex: 1, justifyContent: "center", padding: 12 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },

@@ -13,11 +13,12 @@ import * as ImagePicker from "expo-image-picker";
 import { ScreenHeader } from "@/src/components/ScreenHeader";
 import { Button } from "@/src/components/Button";
 import { useAuth } from "@/src/features/auth/useAuth";
-import { supabase } from "@/src/lib/supabase";
 import { colors } from "@/src/theme/colors";
+import { fetchCotoRequiresPaymentAmount } from "@/src/features/cotos/repo";
 import {
   listMyPaymentSubmissions,
   uploadPaymentProofAndCreateSubmission,
+  validatePaymentAmountForUpload,
   type PaymentSubmissionRow,
 } from "@/src/features/payments/repo";
 import { useFocusEffect } from "expo-router";
@@ -41,6 +42,7 @@ export default function ResidentPaymentsScreen() {
   const [uploading, setUploading] = useState(false);
   const [rows, setRows] = useState<PaymentSubmissionRow[]>([]);
   const [listLoading, setListLoading] = useState(true);
+  const [requireAmount, setRequireAmount] = useState(true);
 
   const loadList = useCallback(async () => {
     setListLoading(true);
@@ -54,7 +56,8 @@ export default function ResidentPaymentsScreen() {
   useFocusEffect(
     useCallback(() => {
       void loadList();
-    }, [loadList])
+      void fetchCotoRequiresPaymentAmount(profile?.coto_id).then(setRequireAmount);
+    }, [loadList, profile?.coto_id])
   );
 
   const pickAndUpload = async () => {
@@ -80,9 +83,9 @@ export default function ResidentPaymentsScreen() {
     if (result.canceled || !result.assets?.length) return;
     const asset = result.assets[0];
 
-    const amt = amountText.trim() ? Number(amountText.replace(",", ".")) : null;
-    if (amountText.trim() && (amt == null || Number.isNaN(amt))) {
-      Alert.alert("Monto", "Introduce un número válido o deja el monto vacío.");
+    const amountCheck = validatePaymentAmountForUpload(amountText, requireAmount);
+    if (amountCheck.error) {
+      Alert.alert("Monto", amountCheck.error);
       return;
     }
 
@@ -93,7 +96,7 @@ export default function ResidentPaymentsScreen() {
         propertyId: profile.property_id,
         imageUri: asset.uri,
         mimeType: asset.mimeType ?? undefined,
-        amount: amt,
+        amount: amountCheck.amount,
       });
       setAmountText("");
       Alert.alert("Listo", "Tu comprobante se envió. Administración lo revisará pronto.");
@@ -113,7 +116,10 @@ export default function ResidentPaymentsScreen() {
       <ScreenHeader title="Comprobantes de pago" />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>
-          Sube una foto del comprobante (transferencia, depósito, etc.). Opcionalmente indica el monto.
+          Sube una foto del comprobante (transferencia, depósito, etc.).
+          {requireAmount
+            ? " Indica el monto pagado antes de enviar."
+            : " Opcionalmente puedes indicar el monto."}
         </Text>
 
         {!hasProperty ? (
@@ -122,7 +128,9 @@ export default function ResidentPaymentsScreen() {
           </View>
         ) : null}
 
-        <Text style={styles.label}>Monto pagado (opcional)</Text>
+        <Text style={styles.label}>
+          Monto pagado{requireAmount ? " (obligatorio)" : " (opcional)"}
+        </Text>
         <TextInput
           style={styles.input}
           value={amountText}
