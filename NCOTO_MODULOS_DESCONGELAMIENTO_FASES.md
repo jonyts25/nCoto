@@ -13,9 +13,9 @@ Este documento registra el **avance por fases** de los módulos que estaban cong
 
 | Módulo | Fase 1 | Fase 2 | Scope comercial | PR |
 |--------|--------|--------|-----------------|-----|
-| Auditoría 4 módulos congelados | ✅ Hecho | — | Solo diagnóstico | [#3](https://github.com/jonyts25/ncoto/pull/3) |
-| Comprobantes de pago + Storage | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#4](https://github.com/jonyts25/ncoto/pull/4) |
-| Mesa directiva + Tesorería | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#5](https://github.com/jonyts25/ncoto/pull/5) |
+| Auditoría 4 módulos congelados | ✅ Hecho | — | Solo diagnóstico | [#3](https://github.com/jonyts25/nCoto/pull/3) |
+| Comprobantes de pago + Storage | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#4](https://github.com/jonyts25/nCoto/pull/4) |
+| Mesa directiva + Tesorería | ✅ Hecho | ✅ Hecho | Descongelado 2026-08-05 | [#5](https://github.com/jonyts25/nCoto/pull/5) |
 | Avisos / announcements | ✅ Hecho | ⏸ Pendiente | Congelado | [#7](https://github.com/jonyts25/nCoto/pull/7) |
 | Finanzas avanzadas | ⏸ Pendiente | ⏸ Pendiente | Congelado | — |
 
